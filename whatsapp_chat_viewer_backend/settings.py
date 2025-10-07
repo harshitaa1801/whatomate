@@ -26,9 +26,9 @@ DEBUG = env.bool('DEBUG',False)
 
 CORS_ORIGIN_ALLOW_ALL = True
 
-ALLOWED_HOSTS = ['backend.techuru.in','whatsapp.techuru.in','admin.techuru.in','localhost','127.0.0.1','whatshub.techuru.in','demo.techuru.in', 'demo-backend.techuru.in','whatshub-trumsy.vercel.app','whatshub.vercel.app', 'backend']
+ALLOWED_HOSTS = ['backend.techuru.in','whatsapp.techuru.in','admin.techuru.in','localhost','127.0.0.1','whatshub.techuru.in','demo.techuru.in', 'demo-backend.techuru.in','whatshub-trumsy.vercel.app','whatshub.vercel.app', 'backend', 'api11.convoboost.in']
 
-CSRF_TRUSTED_ORIGINS = ['https://backend.techuru.in','https://whatsapp.techuru.in','https://admin.techuru.in','http://localhost','https://localhost','https://whatshub.techuru.in','https://demo-backend.techuru.in','https://demo.techuru.in', 'https://whatshub-trumsy.vercel.app','https://whatshub.vercel.app']
+CSRF_TRUSTED_ORIGINS = ['https://backend.techuru.in','https://whatsapp.techuru.in','https://admin.techuru.in','http://localhost','https://localhost','https://whatshub.techuru.in','https://demo-backend.techuru.in','https://demo.techuru.in', 'https://whatshub-trumsy.vercel.app','https://whatshub.vercel.app', 'https://api11.convoboost.in']
 
 
 # Application definition
