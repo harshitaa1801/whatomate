@@ -735,7 +735,7 @@ class getChats(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         
-        conversations = Conversation.objects.filter(session_id__session_id=session_id).values('conversation_id', 'is_group', 'session_id__session_name')
+        conversations = Conversation.objects.filter(session_id__session_id=session_id).values('conversation_id', 'is_group', 'session_id__session_name', 'conversation_name')
         conversation_ids = [conv['conversation_id'] for conv in conversations]
         latest_msgs = (
             Message.objects.filter(conversation__conversation_id__in=conversation_ids)
