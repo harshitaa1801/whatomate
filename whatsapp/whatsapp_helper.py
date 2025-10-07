@@ -7,7 +7,7 @@ from django.db import IntegrityError
 class MessageParser:
 # media types: image, video, ptt
     @staticmethod
-    def parse_message_create(session_id, message):
+    def parse_message_create(session_id, message, group_name):
         msg = message.get('message')
         _data = msg.get('_data')
         quoted_msg_data =  _data.get('quotedMsg', {})
@@ -34,7 +34,8 @@ class MessageParser:
             'vcards': msg.get('vCards', []),
             'is_gif': msg.get('isGif', False),
             'session_id': session_id,
-            'group_id': _data.get('id', {}).get('remote', None)
+            'group_id': _data.get('id', {}).get('remote', None),
+            'group_name': group_name
         }
         return parsed_message
 
@@ -81,7 +82,8 @@ class MessageParser:
             conv = Conversation.objects.get_or_create(
                 conversation_id=parsed_data['group_id'],
                 session=session,
-                is_group=parsed_data['group_id'].endswith('@g.us')
+                is_group=parsed_data['group_id'].endswith('@g.us'),
+                conversation_name=parsed_data.get('group_name')
             )
 
             parsed_data['conversation'] = conv[0]

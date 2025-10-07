@@ -637,6 +637,7 @@ class webhook(APIView):
         dataType = data.get("dataType")
         message = data.get("data")
         session_id = data.get("sessionId")
+        group_name = data.get("groupName")
         if dataType == "message_create":
             try:
                 user_metadata = Session_Data.objects.get(session_id=session_id,phone_number__isnull=False)
@@ -648,7 +649,7 @@ class webhook(APIView):
             user_id = user_metadata.user_id
             id = user_metadata
             parsed_data = MessageParser.parse_message_create(
-                session_id=id, message=message
+                session_id=id, message=message, group_name=group_name
             )
             groups_to_exclude = ["status@broadcast"]
             # Check if parsed_data.get("group_id") is in the list
