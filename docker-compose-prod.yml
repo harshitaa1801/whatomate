@@ -12,10 +12,14 @@ services:
     command: "bash /app/docker-entrypoint.sh"
     env_file:
       - .env.prod
+    environment:
+      DB_HOST: db
     networks:
       - whatshub
+    volumes:
+      - ./staticfiles:/app/staticfiles
     healthcheck:
-      test: ["CMD", "curl", "localhost:8000/healthcheck/status/"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthcheck/status/"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -42,17 +46,19 @@ services:
       retries: 3
 
   nginx:
-    image: nginx:1.27-alpine  # Updated to latest stable Nginx 1.27
+    image: nginx:1.27-alpine
     restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./nginx/nginx-prod.conf:/etc/nginx/nginx.conf
-      - static_volume:/var/www/static
-      - media_volume:/var/www/media
+      - ./staticfiles:/var/www/static
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    networks:
+      - whatshub
     healthcheck:
       test: ["CMD", "nginx", "-t"]
       interval: 30s
