@@ -750,11 +750,11 @@ class getChats(APIView):
                 'isGroup': conv['is_group'],
                 'group_data': {
                     'group_id': conv['conversation_id'],
-                    'group_name': conv['conversation_id'] if conv['is_group'] else latest_msg_map.get(conv['conversation_id'], {}).get('last_message', 'Unknown'),
+                    'group_name': conv['conversation_name'],
                 } if conv['is_group'] else None,
                 'user_data': {
                     'user_id': conv['conversation_id'],
-                    'user_name': conv['conversation_id'] if not conv['is_group'] else latest_msg_map.get(conv['conversation_id'], {}).get('last_message', 'Unknown'),
+                    'user_name': conv['conversation_name'],
                 } if not conv['is_group'] else None,
                 'session_name': conv['session_id__session_name'],
                 'last_message': {
