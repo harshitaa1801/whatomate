@@ -5,7 +5,7 @@ services:
     container_name: backend
     restart: always
     depends_on:
-      database:
+      db:
         condition: service_healthy
     ports:
       - "8000:8000"
@@ -20,8 +20,8 @@ services:
       timeout: 5s
       retries: 10
 
-  database:
-    container_name: database
+  db:
+    container_name: db
     image: postgres:16.1
     restart: always
     ports:
@@ -29,16 +29,34 @@ services:
     environment:
       POSTGRES_PASSWORD: d5vwipaI4auWIsip2pGm
       POSTGRES_USER: whatshub_backend
-      POSTGRES_DB: whatshub
+      POSTGRES_DB: whatshub_prod
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       - /data:/var/lib/postgresql/data
     networks:
       - whatshub
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U whatshub_backend -h database -d whatshub"]
+      test: ["CMD-SHELL", "pg_isready -U whatshub_backend -h db -d whatshub_prod"]
       interval: 10s
       timeout: 5s
+      retries: 3
+
+  nginx:
+    image: nginx:1.27-alpine  # Updated to latest stable Nginx 1.27
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx-prod.conf:/etc/nginx/nginx.conf
+      - static_volume:/var/www/static
+      - media_volume:/var/www/media
+    depends_on:
+      - web
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
       retries: 3
 
 networks:
