@@ -9,6 +9,8 @@ from whatsapp_chat_viewer_backend.settings import (
 )
 import requests
 from .models import (
+    Conversation,
+    Message,
     Session_Data,
     WhatsappGroups,
     WhatsappContacts,
@@ -361,7 +363,7 @@ class terminateAllSession(APIView):
 
 
 
-class getChats(APIView):
+class getOldChats(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
@@ -655,7 +657,7 @@ class webhook(APIView):
                     print(f"This message is in exclued group: {name}. not saving.")
                     break
 
-            MessageParser.save_parsed_message_create(parsed_data)
+            MessageParser.save_parsed_message_create(parsed_data, user_metadata)
             author = parsed_data.get("author")
             message = parsed_data.get("body")
             message_type = parsed_data.get("message_type")
@@ -710,3 +712,50 @@ class syncOldMsgs(APIView):
             return Response(response.json(),status=response.status_code)
 
 
+
+class getChats(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        data = request.data
+        session_id = data.get("sessionID")
+
+        try:
+            Session_Data.objects.get(user=user, session_id=session_id, is_active=True)
+        except Session_Data.DoesNotExist:
+            return Response(
+                {"success": "false", "error": "Invalid session ID or session is not active."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        
+        conversations = Conversation.objects.filter(session_id__session_id=session_id).values('conversation_id', 'is_group', 'session_id__session_name')
+        conversation_ids = [conv['conversation_id'] for conv in conversations]
+        latest_msgs = (
+            Message.objects.filter(conversation__conversation_id__in=conversation_ids)
+            .order_by('conversation__conversation_id', '-timestamp')
+            .distinct('conversation__conversation_id')
+            .values('conversation__conversation_id', 'body', 'timestamp')
+        )
+        latest_msg_map = {msg['conversation__conversation_id']: {'last_message': msg['body'], 'timestamp': msg['timestamp']} for msg in latest_msgs}
+        parsed_data = []
+        for conv in conversations:
+            parsed_data.append({
+                'isGroup': conv['is_group'],
+                'group_data': {
+                    'group_id': conv['conversation_id'],
+                    'group_name': conv['conversation_id'] if conv['is_group'] else latest_msg_map.get(conv['conversation_id'], {}).get('last_message', 'Unknown'),
+                } if conv['is_group'] else None,
+                'user_data': {
+                    'user_id': conv['conversation_id'],
+                    'user_name': conv['conversation_id'] if not conv['is_group'] else latest_msg_map.get(conv['conversation_id'], {}).get('last_message', 'Unknown'),
+                } if not conv['is_group'] else None,
+                'session_name': conv['session_id__session_name'],
+                'last_message': {
+                    'body': latest_msg_map.get(conv['conversation_id'], {}).get('last_message', None),
+                    'timestamp': latest_msg_map.get(conv['conversation_id'], {}).get('timestamp', None),
+                } if conv['conversation_id'] in latest_msg_map else {'body': None, 'timestamp': None}
+            })
+
+
+        return Response({"data": parsed_data}, status=status.HTTP_200_OK)

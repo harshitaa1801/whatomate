@@ -51,6 +51,18 @@ class WhatsappGroups(models.Model):
     class Meta:
         verbose_name_plural = "Whatsapp Groups"
 
+class Conversation(models.Model):
+    id = models.AutoField(primary_key=True)
+    session = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
+    conversation_id = models.CharField()
+    conversation_name = models.CharField()
+    is_group = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f'{self.conversation_id} - {self.conversation_name} - {self.session}'
+    
+    class Meta:
+        verbose_name_plural = "Whatsapp Conversations"
 
 class Message(models.Model):
     id = models.AutoField(primary_key=True)
@@ -74,6 +86,7 @@ class Message(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     session_id = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
     group_id = models.CharField(max_length=255)
+    conversation = models.ForeignKey(Conversation, on_delete=models.SET_NULL, null=True)
 
     def __str__(self):
         return self.msg_id

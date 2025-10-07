@@ -1,4 +1,4 @@
-from .models import Message
+from .models import Conversation, Message
 from datetime import datetime
 import pytz
 from .utils import format_mobile_number_return_with_plus
@@ -76,8 +76,15 @@ class MessageParser:
         return parsed_message
 
     @classmethod
-    def save_parsed_message_create(cls, parsed_data):
+    def save_parsed_message_create(cls, parsed_data, session):
         if parsed_data.get('msg_id') is not None:
+            conv = Conversation.objects.get_or_create(
+                conversation_id=parsed_data['group_id'],
+                session=session,
+                is_group=parsed_data['group_id'].endswith('@g.us')
+            )
+
+            parsed_data['conversation'] = conv[0]
             message = Message.objects.create(**parsed_data)
 
     @classmethod

@@ -12,6 +12,7 @@ urlpatterns = [
     path('terminateAllSession/',views.terminateAllSession.as_view(), name='terminateAllSession'),
     path('restartSession/',views.restartSession.as_view(), name='restartSession'),
     
+    path('getOldChats/',views.getOldChats.as_view(), name='getOldChats'),
     path('getChats/',views.getChats.as_view(), name='getChats'),
 
     path('getContacts/',views.getContacts.as_view(), name='getContacts'),
