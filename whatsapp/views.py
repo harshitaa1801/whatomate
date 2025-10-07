@@ -637,7 +637,8 @@ class webhook(APIView):
         dataType = data.get("dataType")
         message = data.get("data")
         session_id = data.get("sessionId")
-        group_name = data.get("groupName")
+
+        print("webhook received: ", data)
         if dataType == "message_create":
             try:
                 user_metadata = Session_Data.objects.get(session_id=session_id,phone_number__isnull=False)
@@ -646,11 +647,13 @@ class webhook(APIView):
                     {"success": "false", "message": "session_id is does not exists"},
                     status=status.HTTP_404_NOT_FOUND,
                 )
+            print("user_metadata:", user_metadata)
             user_id = user_metadata.user_id
             id = user_metadata
             parsed_data = MessageParser.parse_message_create(
-                session_id=id, message=message, group_name=group_name
+                session_id=id, message=message
             )
+            print("parsed_data:", parsed_data)
             groups_to_exclude = ["status@broadcast"]
             # Check if parsed_data.get("group_id") is in the list
             for name in groups_to_exclude:
@@ -659,6 +662,8 @@ class webhook(APIView):
                     break
 
             MessageParser.save_parsed_message_create(parsed_data, user_metadata)
+
+            print("Saved message from webhook to database.")
             author = parsed_data.get("author")
             message = parsed_data.get("body")
             message_type = parsed_data.get("message_type")
