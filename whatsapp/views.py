@@ -1,0 +1,671 @@
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.views import APIView
+from chat_data.utils import get_user_id_from_token
+from whatsapp_chat_viewer_backend.settings import (
+    WHATSAPP_API_BASE_URL,
+    WHATSAPP_API_KEY,
+    WHATSAPP_MSG_SYNC_LIMIT
+)
+import requests
+from .models import (
+    Session_Data,
+    WhatsappGroups,
+    WhatsappContacts,
+)
+from django.http import HttpResponse, JsonResponse
+import json
+from django.core.exceptions import ObjectDoesNotExist
+from .serializers import getActiveSessionsListSerializer, getSessionsListSerializer
+from django.utils import timezone
+from rest_framework.permissions import AllowAny
+from rest_framework.decorators import permission_classes, authentication_classes
+from rest_framework.permissions import IsAuthenticated
+
+from .utils import get_default_db_connection, get_user_number
+from .whatsapp_helper import MessageParser
+from .sql import get_group_msg_sql, get_group_msg_prev_sql, get_group_msg_next_sql
+from ticket_service.agents import Agents
+from ticket_service.tickets import TicketService
+from ticket_service.models import WhatsappAgents
+from .wa_gateway_utils import WhatsappGatewayHelper
+
+class startSession(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        try:
+            user = request.user
+
+            data = request.data
+            session_name = data.get("session_name") or ""
+            description = data.get("description") or ""
+            if not all((session_name, description)):
+                raise ValueError("One or more values are None or empty.")
+
+            session_id = Session_Data.objects.create(
+                user=user,
+                is_active=False,
+                session_name=session_name,
+                session_description=description,
+            ).session_id
+
+            wg_client = WhatsappGatewayHelper()
+            response = wg_client.start_session(session_id=session_id)
+            if not response:
+                return Response({"success": "false", "message": "Failed to connect to Whatsapp Gateway"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            response = response.json()
+            response["sessionID"] = session_id
+            response["session_name"] = session_name
+            response["description"] = description
+            return Response(response, status=200)
+        except Exception as e:
+            msg = {"success": "false", "error": str(e)}
+            return Response(msg, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class generateQRCode(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+
+        try:
+            data = request.data
+            session_id = data.get("sessionID")
+
+            wg_client = WhatsappGatewayHelper()
+            response = wg_client.generate_qr_code(session_id=session_id)
+            return HttpResponse(
+                response, status=response.status_code, content_type = response.headers.get('content-type')
+            )
+        except Exception as e:
+            return Response(
+                {"success": "false", "error": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class sessionStatus(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def check_user_session_status(user_id, session_id):
+
+        wg_client = WhatsappGatewayHelper()
+        response_obj = wg_client.check_status(session_id=session_id)
+        if not response_obj:
+            return False, Response({"success": "false", "message": "Failed to connect to Whatsapp Gateway"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        response = response_obj.json()
+        print(response)
+        print(user_id)
+
+        if response["success"]:
+            user_number = get_user_number(session_id)
+            print(user_number)
+            if not user_number:
+                return False, Response({"success": "false", "error": "Phone number not found, please complete the WhatsApp setup by scanning the QR code."}, status=status.HTTP_404_NOT_FOUND)
+
+            is_already_exists = Session_Data.objects.filter(phone_number=user_number)
+            if is_already_exists:
+                is_already_exists.update(session_id=session_id,is_active=True, updated_at=timezone.now())
+                # Agents.add_agent(user_id,agent_name="Owner",agent_number=user_number,user_type="owner")
+            else:
+                Session_Data.objects.filter(
+                    user_id=user_id, session_id=session_id
+                ).update(is_active=True, updated_at=timezone.now(), phone_number=user_number)
+                # Agents.add_agent(user_id,agent_name="Owner",agent_number=user_number,user_type="owner")
+            return True, Response(response, status=response_obj.status_code)
+        else:
+            return False, Response(response, status=response_obj.status_code)
+
+    def post(self, request, *args, **kwargs):
+        try:
+            user = request.user
+            user_id = user.id
+            data = request.data
+            session_id = data.get("sessionID")
+            is_valid, response = sessionStatus.check_user_session_status(
+                user_id, session_id
+            )
+            print(response)
+            return response
+        except ObjectDoesNotExist:
+            return Response(
+                {
+                    "success": "false",
+                    "state": "null",
+                    "message": "Session ID does not exist.",
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as e:
+            print(e)
+            return Response(
+                {"success": "false", "state": "null", "message": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class activeSessionsList(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        try:
+            user = request.user
+            session_list_data = Session_Data.objects.filter(
+                user=user, is_active=True
+            ).values_list("id", "user_id", "created_at", "session_id", "updated_at")
+            session_list = [
+                {
+                    "id": id,
+                    "user_id": user_id,
+                    "created_at": created_at,
+                    "sessionId": session_id,
+                    "updated_at": updated_at,
+                }
+                for id, user_id, created_at, session_id, updated_at in session_list_data
+            ]
+            serializer = getActiveSessionsListSerializer(
+                data={"session_list": session_list, "session_count": len(session_list)}
+            )
+            serializer.is_valid(raise_exception=True)
+            return Response(
+                {
+                    "success": "true",
+                    "session_list": serializer.data["session_list"],
+                    "session_count": serializer.data["session_count"],
+                },
+                status=status.HTTP_200_OK,
+            )
+        except ObjectDoesNotExist:
+            return Response(
+                {"success": "false", "error": "Session ID does not exist."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as e:
+            return Response(
+                {"success": "false", "error": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class getSessionsList(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        try:
+            user_id = get_user_id_from_token(request)
+            session_list_data = Session_Data.objects.filter(
+                user_id=user_id
+            ).values_list(
+                "id",
+                "user_id",
+                "created_at",
+                "session_id",
+                "updated_at",
+                "is_active",
+                "session_name",
+                "session_description",
+                "phone_number",
+            )
+            session_list = [
+                {
+                    "id": id,
+                    "user_id": user_id,
+                    "created_at": created_at,
+                    "sessionId": session_id,
+                    "updated_at": updated_at,
+                    "is_active": is_active,
+                    "session_name": session_name,
+                    "description": session_description,
+                    "phone_number": phone_number,
+                }
+                for id, user_id, created_at, session_id, updated_at, is_active, session_name, session_description, phone_number in session_list_data
+            ]
+            serializer = getSessionsListSerializer(
+                data={"session_list": session_list, "session_count": len(session_list)}
+            )
+            serializer.is_valid(raise_exception=True)
+            return Response(
+                {
+                    "success": "true",
+                    "session_list": serializer.data["session_list"],
+                    "session_count": serializer.data["session_count"],
+                },
+                status=status.HTTP_200_OK,
+            )
+        except ObjectDoesNotExist:
+            return Response(
+                {"success": "false", "error": "Session ID does not exist."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as e:
+            return Response(
+                {"success": "false", "error": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class terminateSession(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        try:
+            user = request.user
+            data = request.data
+            session_id = data.get("sessionID")
+
+            wg_client = WhatsappGatewayHelper()
+            response_obj = wg_client.terminate_session(session_id=session_id)
+            if not response_obj:
+                return Response({"success": "false", "message": "Failed to connect to Whatsapp Gateway"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            response = response_obj.json()
+
+            is_success = response["success"]
+            if is_success == True:
+                Session_Data.objects.filter(
+                    user=user, session_id=session_id
+                ).update(is_active=False, updated_at=timezone.now())
+                return Response(response, status=200)
+            else:
+                return Response(response, status=500)
+        except ObjectDoesNotExist:
+            return Response(
+                {"success": "false", "error": "Session ID does not exist."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as e:
+            return Response(
+                {"success": "false", "error": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class terminateAllSession(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        terminated_uuid_list = {}
+        try:
+            wg_client = WhatsappGatewayHelper()
+            user = request.user
+            session_ids = Session_Data.objects.filter(
+                user=user
+            ).values_list("session_id", flat=True)
+            for uuid in session_ids:
+                try:
+                    response_obj = wg_client.terminate_session(session_id=uuid)
+                    if not response_obj:
+                        terminated_uuid_list[uuid] = "Failed to connect to Whatsapp Gateway"
+                        continue
+                    response = response_obj.json()
+                    is_success = response["success"]
+                    if is_success == True:
+                        terminated_uuid_list[uuid] = "Terminated"
+                    elif is_success == False:
+                        if response["message"] == "session_not_found":
+                            terminated_uuid_list[uuid] = "Terminated"
+                        else:
+                            terminated_uuid_list[uuid] = response["message"]
+
+                except Exception as e:
+                    terminated_uuid_list[uuid] = str(e)
+
+            Session_Data.objects.filter(
+                user=user, session_id__in=list(terminated_uuid_list.keys())
+            ).update(is_active=False, updated_at=timezone.now())
+
+        except Exception as e:
+            terminated_uuid_list[uuid] = str(e)
+
+        return Response(
+            {"success": "false", "message": terminated_uuid_list},
+            status=status.HTTP_200_OK,
+        )
+
+
+
+class getChats(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        session_id = request.data.get("sessionID")
+
+        try:
+            Session_Data.objects.get(user=user, session_id=session_id, is_active=True)
+        except Session_Data.DoesNotExist:
+            return Response(
+                {"success": "false", "error": "Invalid session ID or session is not active."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        wg_client = WhatsappGatewayHelper()
+        response_obj = wg_client.get_chats(session_id=session_id)
+        if response_obj is None:
+            return Response(
+                {"success": "false", "error": "Failed to fetch chats from Whatsapp Gateway."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        
+        response = response_obj.json()
+        
+        chats_data = response.get("chats", [])
+        parsed_data = MessageParser.parse_chats_data(chats_data)
+
+        return Response({"data": parsed_data}, status=status.HTTP_200_OK)
+
+
+class getContacts(APIView):
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        try:
+            data = request.data
+            session_id = data.get("sessionID")
+            user_metadata = Session_Data.objects.get(
+                session_id=session_id, user=user
+            )
+            contacts = WhatsappContacts.objects.filter(session_id=user_metadata)
+            if contacts.exists():
+                contact_list = []
+                for contact in contacts:
+                    contact_info = {
+                        "contact_id": contact.contact_id,
+                        "name": contact.name,
+                        "number": contact.number,
+                    }
+                    contact_list.append(contact_info)
+                return JsonResponse(
+                    {
+                        "success": "true",
+                        "contacts": contact_list,
+                        "contacts_count": len(contact_list),
+                    }
+                )
+            else:
+                return JsonResponse(
+                    {
+                        "success": "false",
+                        "error": "No Contacts found for the provided session ID",
+                    }
+                )
+        except Session_Data.DoesNotExist:
+            return JsonResponse(
+                {
+                    "success": "false",
+                    "error": "User data not found for the provided session ID",
+                },
+                status=404,
+            )
+        except Exception as e:
+            msg = {"success": "false", "error": str(e)}
+            return Response(msg, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class getGroups(APIView):
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        try:
+            data = request.data
+            # session_id = data.get('sessionID')
+            session_ids = Session_Data.objects.filter(user=user).values_list(
+                "id", flat=True
+            )
+            groups = WhatsappGroups.objects.filter(session_id__in=session_ids)
+            if groups.exists():
+                group_list = []
+
+                for group in groups:
+                    session = Session_Data.objects.get(
+                            id=group.session_id
+                        )
+
+                    group_info = {
+                        "group_id": group.group_id,
+                        "name": group.group_name,
+                        "session_name": session.session_name,
+                        "session_id": session.session_id,
+                    }
+                    group_list.append(group_info)
+                return JsonResponse(
+                    {
+                        "success": "true",
+                        "groups": group_list,
+                        "groups_count": len(group_list),
+                    }
+                )
+            else:
+                return JsonResponse({"success": "false", "error": "Groups not found."})
+        except Session_Data.DoesNotExist:
+            return JsonResponse(
+                {
+                    "success": "false",
+                    "error": "User data not found for the provided session ID",
+                },
+                status=404,
+            )
+        except Exception as e:
+            msg = {"success": "false", "error": str(e)}
+            return Response(msg, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class getGroupsMsg(APIView):
+    def post(self, request, *args, **kwargs):
+        conn, cur = get_default_db_connection()
+        try:
+            user_id = get_user_id_from_token(request)
+            data = request.data
+            group_id = data.get("group_id")
+            session_id = data.get("session_id")
+            msg_type = data.get("msg_type", "latest")
+            msg_id = None
+            if msg_type.lower() not in ["latest", "next", "prev"]:
+                return Response(
+                    {"success": "false", "message": "msg_type is invalid. Must be 'latest', 'next', or 'prev'."},
+                    status=status.HTTP_400_BAD_REQUEST)
+            if msg_type != "latest":
+                msg_id = data.get("msg_id")
+                if msg_id is None:
+                    return Response({"success": "false", "message": "msg_id is required."},
+                                    status=status.HTTP_400_BAD_REQUEST)
+            if not user_id or not group_id or not session_id:
+                return Response(
+                    {"success": "false", "error": "one or more fields not provided."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            validate_group_and_user = Session_Data.objects.filter(
+                user_id=user_id, session_id=session_id
+            ).values_list()
+            if not validate_group_and_user:
+                return Response(
+                    {
+                        "success": "false",
+                        "error": f"User is not authorized to get messages from the group or provided deatils are invalid.",
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            id = Session_Data.objects.filter(session_id=session_id,phone_number__isnull=False).values_list('id', flat=True).first()
+            sql = None
+            if msg_type == "latest":
+                sql = get_group_msg_sql(group_id=group_id,session_id=id,user_id=user_id,limit=100)
+                print(sql)
+            elif msg_type.lower() == "next":
+                sql = get_group_msg_next_sql(group_id=group_id, session_id=id, user_id=user_id,msg_id=msg_id, limit=100)
+            elif msg_type.lower() == "prev":
+                sql = get_group_msg_prev_sql(group_id=group_id, session_id=id, user_id=user_id,msg_id=msg_id, limit=100)
+            if sql is None:
+                return Response({"success": "false", "message": "Error while getting msg, getting None type"},status=status.HTTP_400_BAD_REQUEST)
+            cur.execute(sql)
+            msg = cur.fetchall()
+            messages = msg[::-1]
+            messages_list = [
+                {
+                    "id": id,
+                    "msg_id": msg_id,
+                    "from_user": from_user,
+                    "to_user": to_user,
+                    "author": author,
+                    "author_name": author_name,
+                    "body": body,
+                    "message_type": message_type,
+                    "timestamp": timestamp,
+                    "has_media": has_media,
+                    "media_base64": media_base64,
+                    "from_me": from_me,
+                    "has_quoted_msg": has_quoted_msg,
+                    "quoted_msg_id": quoted_msg_id,
+                    "quoted_msg": quoted_msg,
+                    "quoted_participant": quoted_participant,
+                    "quoted_participant_name": quoted_participant_name,
+                    "quoted_msg_reply_time": quoted_msg_reply_time,
+                    "vcards": vcards,
+                    "is_gif": is_gif,
+                    "user_type": user_type
+                }
+                for id, msg_id, from_user, to_user, author, author_name, body, message_type, timestamp, has_media, media_base64, from_me, has_quoted_msg, quoted_msg_id, quoted_msg, quoted_participant, quoted_participant_name, quoted_msg_reply_time, vcards, is_gif,user_type in messages
+            ]
+            return Response(messages_list, status=status.HTTP_200_OK)
+        except Exception as e:
+            print(f"error in getGroupMsg {e}")
+            return Response(
+                {"success": "false", "error": "Internal server error"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        finally:
+            if conn:
+                conn.close()
+
+
+class downloadMedia(APIView):
+    def post(self, request, *args, **kwargs):
+        headers = {
+            "accept": "application/json",
+            "x-api-key": WHATSAPP_API_KEY,
+        }
+        try:
+            data = request.data
+            chat_id = data.get("chat_id")
+            message_id = data.get("message_id")
+            session_id = data.get("session_id")
+            user_id = get_user_id_from_token(request)
+            if not chat_id or not message_id or not session_id:
+                return Response(
+                    {
+                        "success": "false",
+                        "error": "One or more required parameters are missing chat_id, message_id,session_id",
+                    },
+                    status=status.HTTP_412_PRECONDITION_FAILED,
+                )
+
+            is_valid, resp = sessionStatus.check_user_session_status(
+                user_id=user_id, session_id=session_id
+            )
+            # print(resp)
+            if is_valid:
+                PATH = f"message/downloadMedia/{session_id}"
+                json_data = {
+                    "chatId": f"{chat_id}",
+                    "messageId": f"{message_id}",
+                }
+                response = requests.post(
+                    f"{WHATSAPP_API_BASE_URL}/{PATH}", headers=headers, json=json_data
+                )
+                return Response(response.json(), status=response.status_code)
+            else:
+                return Response(
+                    {
+                        "success": "false",
+                        "message": "Given chat_id does not belong to any active session",
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        except ObjectDoesNotExist:
+            return Response(
+                {"success": "false", "message": "session_id is does not exists"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as e:
+            return Response(
+                {"success": "false", "message": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+@permission_classes([AllowAny])
+class webhook(APIView):
+    def post(self, request, *args, **kwargs):
+        data = request.data
+        dataType = data.get("dataType")
+        message = data.get("data")
+        session_id = data.get("sessionId")
+        if dataType == "message_create":
+            user_metadata = Session_Data.objects.get(session_id=session_id,phone_number__isnull=False)
+            user_id = user_metadata.user_id
+            id = user_metadata
+            parsed_data = MessageParser.parse_message_create(
+                session_id=id, message=message
+            )
+            groups_to_exclude = ["status@broadcast"]
+            # Check if parsed_data.get("group_id") is in the list
+            for name in groups_to_exclude:
+                if parsed_data.get("group_id") == name:
+                    print(f"This message is in exclued group: {name}. not saving.")
+                    break
+
+            MessageParser.save_parsed_message_create(parsed_data)
+            author = parsed_data.get("author")
+            message = parsed_data.get("body")
+            message_type = parsed_data.get("message_type")
+            has_quoted_msg = parsed_data.get("has_quoted_msg")
+            quoted_participant = parsed_data.get("quoted_participant")
+            author_name = parsed_data.get("author_name")
+            is_business = True if WhatsappAgents.objects.filter(agent_number=author) else False
+            group_id = parsed_data.get("group_id")
+            user_id = Session_Data.objects.get(session_id=session_id,is_active=True).user_id
+            # if message_type == "chat" and not is_business and author is not None:
+            #     TicketService.create_ticket(customer=author,message=message,sender_name=author_name,user_id=user_id,group_id=group_id)
+            # elif message_type == "chat" and has_quoted_msg and is_business and author is not None:
+            #     TicketService.reply_ticket(business_number=author,customer=quoted_participant,message=message,sender_name=author_name,user_id=user_id,group_id=group_id)
+
+            # else:
+            #     print("not creating ticket, maybe business number or message_type is not chat.")
+        
+        return Response("ok")
+
+class syncOldMsgs(APIView):
+    def post(self, request, *args, **kwargs):
+        headers = {"accept": "application/json", "x-api-key": WHATSAPP_API_KEY}
+        user = request.user
+        data = request.data
+        chat_id = data.get("group_id")
+        session_id = data.get("session_id")
+        json_data = {
+            'chatId': f'{chat_id}',
+            'searchOptions': {
+                'limit': f'{WHATSAPP_MSG_SYNC_LIMIT}',
+            },
+        }
+        PATH = f"chat/fetchMessages/{session_id}"
+        response = requests.post(
+            f"{WHATSAPP_API_BASE_URL}/{PATH}", headers=headers, json=json_data
+        )
+        msg = json.loads(response.text)
+        is_success = msg["success"]
+        parsed_data_list = []
+        if is_success:
+            user_metadata = Session_Data.objects.get(session_id=session_id, phone_number__isnull=False)
+            id = user_metadata
+            for m in msg["messages"]:
+                parsed_data = MessageParser.parse_message_old_data(
+                    session_id=id, msg=m)
+                if parsed_data is not None:
+                    parsed_data_list.append((parsed_data))
+                    MessageParser.save_parsed_message_create_with_dup_check(parsed_data,dry_run=False)
+            print(f"Successfully synced {len(parsed_data_list)} messages for {session_id}, {chat_id}.")
+            return Response({"success":"true","message":f"Successfully synced {len(parsed_data_list)} messages"}, status=response.status_code)
+        else:
+            return Response(response.json(),status=response.status_code)
+
+

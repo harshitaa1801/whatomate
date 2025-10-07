@@ -1,0 +1,74 @@
+version: "3.7"
+services:
+  backend:
+    build: .
+    container_name: backend
+    restart: always
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    command: "bash /app/docker-entrypoint.sh"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: database
+    networks:
+      - whatshub
+    healthcheck:
+      test: ["CMD", "curl", "localhost:8000/healthcheck/status/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - .:/app
+
+  database:
+    container_name: database
+    image: postgres:16.1
+    restart: always
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_PASSWORD: whatshub_backend
+      POSTGRES_USER: whatshub_backend
+      POSTGRES_DB: whatshub
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - ./data:/var/lib/postgresql/data
+    networks:
+      - whatshub
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U whatshub_backend -h database -d whatshub"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+
+  whatsapp_api:
+    build: ../wa-gateway
+    container_name: whatsapp_api
+    restart: always
+    image: chrishubert/whatsapp-web-api:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - BASE_WEBHOOK_URL=http://backend:8000/api/webhook/
+      - ENABLE_LOCAL_CALLBACK_EXAMPLE=TRUE
+      - MAX_ATTACHMENT_SIZE=5000000
+      - SET_MESSAGES_AS_SEEN=TRUE
+      - DISABLED_CALLBACKS=message_ack
+      - ENABLE_SWAGGER_ENDPOINT=TRUE
+    volumes:
+      - ../wa_gateway/sessions:/usr/src/app/sessions # Mount the local ./sessions/ folder to the container's /usr/src/app/sessions folder
+    networks:
+      - whatshub
+    depends_on:
+      - backend
+
+
+
+networks:
+  whatshub:
+    driver: bridge

@@ -1,0 +1,88 @@
+from django.db import models
+import uuid
+from django.utils import timezone
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
+
+
+class Session_Data(models.Model):
+    id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, db_column='user_id')
+    session_id = models.UUIDField(default=uuid.uuid4, editable=False)
+    session_name = models.CharField(null=True, default=None)
+    session_description = models.CharField(null=True, default=None)
+    phone_number = models.CharField(null=True, default=None)
+
+    is_active = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f'{self.id} - {self.user_id} - {self.session_id}'
+    
+    class Meta:
+        verbose_name_plural = "User Meta Data"
+
+
+class WhatsappContacts(models.Model):
+    id = models.AutoField(primary_key=True)
+    session_id = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
+    contact_id = models.CharField()
+    name = models.CharField()
+    number = models.CharField()
+
+    def __str__(self):
+        return f'{self.contact_id} - {self.name}'
+    
+    class Meta:
+        verbose_name_plural = "Whatsapp Contacts"
+
+
+class WhatsappGroups(models.Model):
+    id = models.AutoField(primary_key=True)
+    session = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
+    group_id = models.CharField()
+    group_name = models.CharField()
+
+    def __str__(self):
+        return f'{self.group_id} - {self.group_name} - {self.session}'
+    
+    class Meta:
+        verbose_name_plural = "Whatsapp Groups"
+
+
+class Message(models.Model):
+    id = models.AutoField(primary_key=True)
+    msg_id = models.CharField(max_length=255)
+    from_user = models.CharField(max_length=255)
+    to_user = models.CharField(max_length=255)
+    author = models.CharField(max_length=255,null=True)
+    author_name = models.CharField(max_length=255,null=True)
+    body = models.TextField()
+    message_type = models.CharField(max_length=50)
+    timestamp = models.DateTimeField()
+    has_media = models.BooleanField(default=False)
+    media_base64 = models.TextField(null=True)
+    from_me = models.BooleanField(default=False)
+    has_quoted_msg = models.BooleanField(default=False)
+    quoted_msg_id = models.CharField(max_length=255, null=True)
+    quoted_msg = models.JSONField(default=list, null=True)
+    quoted_participant = models.CharField(max_length=255, null=True)
+    vcards = models.JSONField(default=list)
+    is_gif = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    session_id = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
+    group_id = models.CharField(max_length=255)
+
+    def __str__(self):
+        return self.msg_id
+    
+    class Meta:
+        verbose_name_plural = "Whatsapp Groups Messages"
+        indexes = [
+            models.Index(fields=['group_id']),
+            models.Index(fields=['quoted_participant']),
+            models.Index(fields=['msg_id']),
+            models.Index(fields=['session_id']),
+        ]

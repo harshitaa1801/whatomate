@@ -1,0 +1,136 @@
+from .models import Message
+from datetime import datetime
+import pytz
+from .utils import format_mobile_number_return_with_plus
+from django.db import IntegrityError
+
+class MessageParser:
+# media types: image, video, ptt
+    @staticmethod
+    def parse_message_create(session_id, message):
+        msg = message.get('message')
+        _data = msg.get('_data')
+        quoted_msg_data =  _data.get('quotedMsg', {})
+        quoted_msg = {
+            'type': quoted_msg_data.get('type', None),
+            'body': quoted_msg_data.get('body', None)
+        }
+        parsed_message = {
+            'msg_id': _data.get('id', {}).get('id', None),
+            'from_user': msg.get('from', None),
+            'to_user': msg.get('to', None),
+            'author': format_mobile_number_return_with_plus(msg.get('author')) if msg.get('author') else None,
+            'author_name': _data.get('notifyName', None),
+            'body': msg.get('body', None),
+            'message_type': msg.get('type', None),
+            'timestamp': datetime.fromtimestamp(msg.get('timestamp', None), tz=pytz.utc) if msg.get('timestamp') else None,
+            'has_media': msg.get('hasMedia', False),
+            'media_base64': _data.get('body', None) if msg.get('hasMedia', False) else None,
+            'from_me': msg.get('fromMe', False),
+            'has_quoted_msg': msg.get('hasQuotedMsg', False),
+            'quoted_msg_id': _data.get('quotedStanzaID', None),
+            'quoted_msg': quoted_msg,
+            'quoted_participant': format_mobile_number_return_with_plus(_data.get('quotedParticipant')) if _data.get('quotedParticipant') else None,
+            'vcards': msg.get('vCards', []),
+            'is_gif': msg.get('isGif', False),
+            'session_id': session_id,
+            'group_id': _data.get('id', {}).get('remote', None)
+        }
+        return parsed_message
+
+    @staticmethod
+    def parse_message_old_data(session_id, msg):
+        # Exclude messages with types "e2e_notification" and "gp2"
+        placeholder_image = """iVBORw0KGgoAAAANSUhEUgAAADwAAAAhCAMAAACyajgFAAAAPFBMVEXu7u5+fn7b29vNzc3t7e3z8/Pj4+MAAAD19fXx8fFfX1/Hx8e2trZXV1f8/PyMjIyjo6NmZmbT09NqampFzY1mAAAAe0lEQVQ4y+3T0QrFIAiA4Vrasqm17f3fdbHBTpfH7gb94OUHgujWX+6vejDxxMMYusyY8I3MeOkyYooc7o42HMmIN20LJzoc6mbHBEQYhNENYEy1amwrpwGsVTKrchnAocq5Z+YsxYoBvOSnXTwY7wzFvxUznv888cfxBZcuGH4iDPGDAAAAAElFTkSuQmCC"""
+        if msg.get("type") in ["e2e_notification", "gp2"]:
+            return None
+
+        _data = msg.get("_data")
+        quoted_msg_data = _data.get("quotedMsg", {})
+        quoted_msg = {
+            'type': quoted_msg_data.get('type', None),
+            'body': quoted_msg_data.get('body', None)
+        }
+        parsed_message = {
+            'msg_id': _data.get("id", {}).get("id", None),
+            'from_user': msg.get("from", None),
+            'to_user': msg.get("to", None),
+            'author': format_mobile_number_return_with_plus(msg.get('author')) if msg.get('author') else None,
+            'author_name': None,
+            'body': msg.get("body", None),
+            'message_type': msg.get("type", None),
+            'timestamp': datetime.fromtimestamp(msg.get('timestamp', None), tz=pytz.utc) if msg.get('timestamp') else None,
+            'has_media': True if msg.get("type") != "chat" else False, # If message_type is not chat, set has_media to True
+            'media_base64': placeholder_image if msg.get("type") != "chat" else None,
+            'from_me': msg.get("fromMe", False),
+            'has_quoted_msg': msg.get("hasQuotedMsg", False),
+            'quoted_msg_id': _data.get("quotedStanzaID", None),
+            'quoted_msg': quoted_msg,
+            'quoted_participant': format_mobile_number_return_with_plus(_data.get('quotedParticipant').get('user')) if _data.get('quotedParticipant') else None,
+            'vcards': msg.get('vCards', []),
+            'is_gif': msg.get("isGif", False),
+            'session_id': session_id,
+            'group_id': _data.get("id", {}).get("remote", None)
+        }
+
+        return parsed_message
+
+    @classmethod
+    def save_parsed_message_create(cls, parsed_data):
+        if parsed_data.get('msg_id') is not None:
+            message = Message.objects.create(**parsed_data)
+
+    @classmethod
+    def save_parsed_message_create_with_dup_check(cls, parsed_data, dry_run=False):
+        if parsed_data.get('msg_id') is not None:
+            msg_id = parsed_data['msg_id']
+            # Try to create a new record, but if it already exists, handle the case
+            if not dry_run:
+                message, created = Message.objects.get_or_create(msg_id=msg_id, defaults=parsed_data)
+                if created:
+                    print(f"Message with msg_id {msg_id} inserted successfully.")
+                else:
+                    print(f"Message with msg_id {msg_id} already exists in the database.")
+            else:
+                print(f"Message with msg_id {msg_id} will be inserted.")
+
+    
+    @staticmethod
+    def parse_chats_data(chats_data):
+        parsed_chats = []
+        for chat in chats_data:
+            print(chat.get('name'))
+            if chat.get('isGroup') == True:
+                parsed_chats.append({
+                    'isGroup': chat.get('isGroup', False),
+                    'group_data': {
+                        'group_id': chat.get('groupMetadata', {}).get('id', {}).get('_serialized', None),
+                        'group_name': chat.get('name', None),
+                    },
+                    'pinned': chat.get('pinned', False),
+                    'unread_count': chat.get('unreadCount', 0),
+                    'last_message': {
+                        'body': chat.get('lastMessage', {}).get('body', None),
+                        'timestamp': datetime.fromtimestamp(chat.get('lastMessage', {}).get('timestamp', None), tz=pytz.utc) if chat.get('lastMessage', {}).get('timestamp') else None,
+                        'from_user': chat.get('lastMessage', {}).get('from', None),
+                        'message_type': chat.get('lastMessage', {}).get('type', None)
+                    }
+                })
+            else:
+
+                parsed_chats.append({
+                    'user_data': {
+                        'user_id': chat.get('id', {}).get('_serialized', None),
+                        'user_name': chat.get('name', None)
+                    },
+                    'is_group': chat.get('isGroup', False),
+                    'pinned': chat.get('pinned', False),
+                    'unread_count': chat.get('unreadCount', 0),
+                    'last_message': {
+                        'body': chat.get('lastMessage', {}).get('body', None),
+                        'timestamp': datetime.fromtimestamp(chat.get('lastMessage', {}).get('timestamp', None), tz=pytz.utc) if chat.get('lastMessage', {}).get('timestamp') else None,
+                        'from_user': chat.get('lastMessage', {}).get('from', None),
+                        'message_type': chat.get('lastMessage', {}).get('type', None)
+                    }
+                })
+        return parsed_chats

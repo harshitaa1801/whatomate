@@ -1,0 +1,46 @@
+version: "3.7"
+services:
+  backend:
+    build: .
+    container_name: backend
+    restart: always
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    command: "bash /app/docker-entrypoint.sh"
+    env_file:
+      - .env.prod
+    networks:
+      - whatshub
+    healthcheck:
+      test: ["CMD", "curl", "localhost:8000/healthcheck/status/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  database:
+    container_name: database
+    image: postgres:16.1
+    restart: always
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_PASSWORD: d5vwipaI4auWIsip2pGm
+      POSTGRES_USER: whatshub_backend
+      POSTGRES_DB: whatshub
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - /data:/var/lib/postgresql/data
+    networks:
+      - whatshub
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U whatshub_backend -h database -d whatshub"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  whatshub:
+    driver: bridge
