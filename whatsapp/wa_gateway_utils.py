@@ -58,3 +58,6 @@ class WhatsappGatewayHelper:
         endpoint = f"client/getChats/{session_id}/"
         return self._send_request(endpoint, 'GET', timeout=60)
 
+    def restart_session(self, session_id):
+        endpoint = f"session/restart/{session_id}/"
+        return self._send_request(endpoint, 'GET', timeout=10)

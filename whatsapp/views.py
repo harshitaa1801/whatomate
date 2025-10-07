@@ -147,6 +147,41 @@ class sessionStatus(APIView):
             )
 
 
+
+class restartSession(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        try:
+            user = request.user
+            data = request.data
+            session_id = data.get("sessionID")
+
+            wg_client = WhatsappGatewayHelper()
+            response_obj = wg_client.restart_session(session_id=session_id)
+            if not response_obj:
+                return Response({"success": "false", "message": "Failed to connect to Whatsapp Gateway"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            response = response_obj.json()
+
+            is_success = response["success"]
+            if is_success == True:
+                Session_Data.objects.filter(
+                    user=user, session_id=session_id
+                ).update(is_active=False, updated_at=timezone.now())
+                
+                return Response(response, status=200)
+            else:
+                return Response(response, status=500)
+        except ObjectDoesNotExist:
+            return Response(
+                {"success": "false", "error": "Session ID does not exist."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as e:
+            return Response(
+                {"success": "false", "error": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 class activeSessionsList(APIView):
     permission_classes = [IsAuthenticated]
 
