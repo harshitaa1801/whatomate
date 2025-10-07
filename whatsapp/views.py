@@ -601,7 +601,13 @@ class webhook(APIView):
         message = data.get("data")
         session_id = data.get("sessionId")
         if dataType == "message_create":
-            user_metadata = Session_Data.objects.get(session_id=session_id,phone_number__isnull=False)
+            try:
+                user_metadata = Session_Data.objects.get(session_id=session_id,phone_number__isnull=False)
+            except Session_Data.DoesNotExist:
+                return Response(
+                    {"success": "false", "message": "session_id is does not exists"},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
             user_id = user_metadata.user_id
             id = user_metadata
             parsed_data = MessageParser.parse_message_create(
@@ -621,9 +627,9 @@ class webhook(APIView):
             has_quoted_msg = parsed_data.get("has_quoted_msg")
             quoted_participant = parsed_data.get("quoted_participant")
             author_name = parsed_data.get("author_name")
-            is_business = True if WhatsappAgents.objects.filter(agent_number=author) else False
+            # is_business = True if WhatsappAgents.objects.filter(agent_number=author) else False
             group_id = parsed_data.get("group_id")
-            user_id = Session_Data.objects.get(session_id=session_id,is_active=True).user_id
+            # user_id = Session_Data.objects.get(session_id=session_id,is_active=True).user_id
             # if message_type == "chat" and not is_business and author is not None:
             #     TicketService.create_ticket(customer=author,message=message,sender_name=author_name,user_id=user_id,group_id=group_id)
             # elif message_type == "chat" and has_quoted_msg and is_business and author is not None:
