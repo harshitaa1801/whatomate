@@ -52,7 +52,7 @@ services:
       - static_volume:/var/www/static
       - media_volume:/var/www/media
     depends_on:
-      - web
+      - backend
     healthcheck:
       test: ["CMD", "nginx", "-t"]
       interval: 30s
