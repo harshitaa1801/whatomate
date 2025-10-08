@@ -554,7 +554,7 @@ class getGroupsMsg(APIView):
                 }
                 for id, msg_id, from_user, to_user, author, author_name, body, message_type, timestamp, has_media, media_base64, from_me, has_quoted_msg, quoted_msg_id, quoted_msg, quoted_participant, quoted_participant_name, quoted_msg_reply_time, vcards, is_gif,user_type in messages
             ]
-            return Response(messages_list, status=status.HTTP_200_OK)
+            return Response({"data": messages_list}, status=status.HTTP_200_OK)
         except Exception as e:
             print(f"error in getGroupMsg {e}")
             return Response(
