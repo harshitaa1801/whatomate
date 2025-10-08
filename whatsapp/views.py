@@ -1,3 +1,4 @@
+from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.views import APIView
@@ -38,18 +39,9 @@ class startSession(APIView):
     def post(self, request, *args, **kwargs):
         try:
             user = request.user
-
-            data = request.data
-            session_name = data.get("session_name") or ""
-            description = data.get("description") or ""
-            if not all((session_name, description)):
-                raise ValueError("One or more values are None or empty.")
-
             session_id = Session_Data.objects.create(
                 user=user,
                 is_active=False,
-                session_name=session_name,
-                session_description=description,
             ).session_id
 
             wg_client = WhatsappGatewayHelper()
@@ -59,8 +51,7 @@ class startSession(APIView):
 
             response = response.json()
             response["sessionID"] = session_id
-            response["session_name"] = session_name
-            response["description"] = description
+
             return Response(response, status=200)
         except Exception as e:
             msg = {"success": "false", "error": str(e)}
@@ -765,3 +756,4 @@ class getChats(APIView):
 
 
         return Response({"data": parsed_data}, status=status.HTTP_200_OK)
+    

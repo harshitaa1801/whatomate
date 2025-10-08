@@ -3,17 +3,18 @@ from . import views
 
 urlpatterns = [
 
-    path('startSession/',views.startSession.as_view(), name='startSession'),
-    path('generateQRCode/',views.generateQRCode.as_view(), name='generateQRCode'),
-    path('sessionStatus/',views.sessionStatus.as_view(), name='sessionStatus'),
-    path('activeSessionsList/',views.activeSessionsList.as_view(), name='activeSessionsList'),
-    path('getSessionsList/',views.getSessionsList.as_view(), name='getSessionsList'),
-    path('terminateSession/',views.terminateSession.as_view(), name='terminateSession'),
+    path('session/start/',views.startSession.as_view(), name='startSession'),
+    path('session/generate-qr/',views.generateQRCode.as_view(), name='generateQRCode'),
+    path('session/status/',views.sessionStatus.as_view(), name='sessionStatus'),
+    path('sessions/active/list/',views.activeSessionsList.as_view(), name='activeSessionsList'),
+    path('sessions/list/',views.getSessionsList.as_view(), name='getSessionsList'),
+    path('session/terminate/',views.terminateSession.as_view(), name='terminateSession'),
     path('terminateAllSession/',views.terminateAllSession.as_view(), name='terminateAllSession'),
-    path('restartSession/',views.restartSession.as_view(), name='restartSession'),
+    path('session/restart/',views.restartSession.as_view(), name='restartSession'),
     
     path('getOldChats/',views.getOldChats.as_view(), name='getOldChats'),
     path('getChats/',views.getChats.as_view(), name='getChats'),
+    path('sendMessage/',views.send_whatsapp_message, name='sendMessage'),
 
     path('getContacts/',views.getContacts.as_view(), name='getContacts'),
     path('getGroups/',views.getGroups.as_view(), name='getGroups'),
