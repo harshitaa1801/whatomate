@@ -757,3 +757,40 @@ class getChats(APIView):
 
         return Response({"data": parsed_data}, status=status.HTTP_200_OK)
     
+
+
+
+@api_view(['POST'])
+def send_whatsapp_message(request):
+    content = request.data.get('content')
+    chat_id = request.data.get('chat_id')
+    message_id = request.data.get('message_id', None)
+    mentions = request.data.get('mentions', None)
+    session_id = request.data.get('sessionID', None)
+
+    if not session_id:
+        return Response({'message': 'sessionID is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not content or not chat_id:
+        return Response({'message': 'Missing parameters'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        active_session = Session_Data.objects.get(session_id=session_id)
+    except Session_Data.DoesNotExist:
+        return Response({'message': 'No active session found'}, status=status.HTTP_404_NOT_FOUND)
+
+    wg_client = WhatsappGatewayHelper()
+    response_obj = wg_client.send_message(active_session.session_name, chat_id, content, message_id, mentions)
+
+    if response_obj is None:
+        return Response(
+            {"success": "false", "error": "Failed to send message from Whatsapp Gateway."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    if response_obj.status_code == 200:
+        return Response({'message': 'success'}, status=status.HTTP_200_OK)
+    else:
+        error_message = f"Error sending message: {response_obj.text}"
+        return Response({'message': error_message, 'status_code': response_obj.status_code},
+                        status=status.HTTP_400_BAD_REQUEST)
