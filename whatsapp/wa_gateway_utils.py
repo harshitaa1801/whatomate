@@ -37,6 +37,52 @@ class WhatsappGatewayHelper:
             logger.error(f"Error occured while processing request to Whatsapp Gateway: {e}")
             return None
 
+    def _get_payload_to_send_message(self, session_name, content, group_id, message_id, mentions, reply_msg_id=None, media_path=None):
+        """Build payload and URL for sending a WhatsApp message."""
+        from .models import WhatsappMessage
+
+        message_url = None
+        payload = {
+            "chatId": group_id,
+            "contentType": "string",
+        }
+
+        if message_id or reply_msg_id:
+            message_url = f'message/reply/{session_name}/'
+            if message_id:
+                try:
+                    message_obj = WhatsappMessage.objects.get(id=message_id)
+                    reply_msg_id = message_obj.msg_id
+                except WhatsappMessage.DoesNotExist:
+                    logger.error(f"WhatsappMessage with id {message_id} does not exist")
+                    return None, None
+            payload.update({
+                "content": content,
+                "messageId": reply_msg_id
+            })
+        else:
+            message_url = f'client/sendMessage/{session_name}/'
+            payload.update({
+                "content": content
+            })
+
+        if mentions:
+            print("Mentions received:", mentions)
+            payload['options'] = {
+                "mentions": mentions
+            }
+
+        if media_path:
+            if 'options' not in payload:
+                payload['options'] = {}
+            payload['options']['caption'] = content
+            payload.update({
+                "contentType": "MessageMediaFromURL",
+                "content": media_path
+            })
+
+        return payload, message_url
+
 
     def start_session(self, session_id):
         endpoint = f"session/start/{session_id}/"
@@ -61,3 +107,15 @@ class WhatsappGatewayHelper:
     def restart_session(self, session_id):
         endpoint = f"session/restart/{session_id}/"
         return self._send_request(endpoint, 'GET', timeout=10)
+    
+    def send_message(self, session_name, chat_id, content, message_id=None, mentions=None, reply_msg_id=None, media_path=None):
+        """Send a WhatsApp message through the gateway."""
+        payload, message_url = self._get_payload_to_send_message(
+            session_name, content, chat_id, message_id, mentions, reply_msg_id, media_path
+        )
+
+        if not payload:
+            logger.error("Unable to form payload for sending message")
+            return None
+
+        return self._send_request(message_url, 'POST', payload=payload, timeout=10)
