@@ -44,17 +44,17 @@ class RegisterView(APIView):
 @permission_classes([AllowAny])
 class LoginView(APIView):
     def post(self, request, *args, **kwargs):
-        username = request.data.get('username')
+        email = request.data.get('username')
         password = request.data.get('password')
 
         # Check if the user exists
         try:
-            user = User.objects.get(username=username)
+            user = User.objects.get(email=email)
         except User.DoesNotExist:
             return Response({'message': 'User does not exist'}, status=status.HTTP_404_NOT_FOUND)
         
         # User exists, now try to authenticate
-        user = authenticate(request, username=username, password=password)
+        user = authenticate(request, email=email, password=password)
 
         if user is not None:
             # Authentication successful, generate tokens
