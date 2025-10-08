@@ -6,14 +6,14 @@ urlpatterns = [
     path('session/start/',views.startSession.as_view(), name='startSession'),
     path('session/generate-qr/',views.generateQRCode.as_view(), name='generateQRCode'),
     path('session/status/',views.sessionStatus.as_view(), name='sessionStatus'),
-    path('sessions/active/list/',views.activeSessionsList.as_view(), name='activeSessionsList'),
-    path('sessions/list/',views.getSessionsList.as_view(), name='getSessionsList'),
+    path('session/active/list/',views.activeSessionsList.as_view(), name='activeSessionsList'),
+    path('session/list/',views.getSessionsList.as_view(), name='getSessionsList'),
     path('session/terminate/',views.terminateSession.as_view(), name='terminateSession'),
     path('terminateAllSession/',views.terminateAllSession.as_view(), name='terminateAllSession'),
     path('session/restart/',views.restartSession.as_view(), name='restartSession'),
     
     path('getOldChats/',views.getOldChats.as_view(), name='getOldChats'),
-    path('getChats/',views.getChats.as_view(), name='getChats'),
+    path('chats/list/',views.getChats.as_view(), name='getChats'),
     path('sendMessage/',views.send_whatsapp_message, name='sendMessage'),
 
     path('getContacts/',views.getContacts.as_view(), name='getContacts'),
