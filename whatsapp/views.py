@@ -761,7 +761,7 @@ def send_whatsapp_message(request):
         return Response({'message': 'No active session found'}, status=status.HTTP_404_NOT_FOUND)
 
     wg_client = WhatsappGatewayHelper()
-    response_obj = wg_client.send_message(active_session.session_name, chat_id, content, message_id, mentions)
+    response_obj = wg_client.send_message(active_session.session_id, chat_id, content, message_id, mentions)
 
     if response_obj is None:
         return Response(

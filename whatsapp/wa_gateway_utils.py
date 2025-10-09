@@ -37,7 +37,7 @@ class WhatsappGatewayHelper:
             logger.error(f"Error occured while processing request to Whatsapp Gateway: {e}")
             return None
 
-    def _get_payload_to_send_message(self, session_name, content, group_id, message_id, mentions, reply_msg_id=None, media_path=None):
+    def _get_payload_to_send_message(self, session_name, content, group_id, message_id, mentions, media_path=None):
         """Build payload and URL for sending a WhatsApp message."""
         from .models import Message
 
@@ -46,8 +46,9 @@ class WhatsappGatewayHelper:
             "chatId": group_id,
             "contentType": "string",
         }
-
-        if message_id or reply_msg_id:
+        
+        if message_id:
+            reply_msg_id = None
             message_url = f'message/reply/{session_name}/'
             if message_id:
                 try:
@@ -113,6 +114,9 @@ class WhatsappGatewayHelper:
         payload, message_url = self._get_payload_to_send_message(
             session_name, content, chat_id, message_id, mentions, reply_msg_id, media_path
         )
+
+        print("Payload to send:", payload)
+        print("Message URL:", message_url)
 
         if not payload:
             logger.error("Unable to form payload for sending message")
