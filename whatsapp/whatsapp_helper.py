@@ -1,8 +1,13 @@
+from services.aws import upload_media_to_s3
 from .models import Conversation, Message
 from datetime import datetime
 import pytz
 from .utils import format_mobile_number_return_with_plus
 from django.db import IntegrityError
+
+import mimetypes
+import base64
+import time
 
 class MessageParser:
 # media types: image, video, ptt
@@ -10,13 +15,20 @@ class MessageParser:
     def parse_message_create(session_id, message):
         msg = message.get('message')
         _data = msg.get('_data')
+        full_quoted_msg = msg.get('fullQuotedMsg', {})
+        media = msg.get('messageMedia', {})
+
+        if media:
+            print("Media found in message:", media)
+            write_media_to_s3(msg["from"], media, session_id)
+
         quoted_msg_data =  _data.get('quotedMsg', {})
         quoted_msg = {
             'type': quoted_msg_data.get('type', None),
             'body': quoted_msg_data.get('body', None)
         }
         parsed_message = {
-            'msg_id': _data.get('id', {}).get('id', None),
+            'msg_id': _data.get('id', {}).get('_serialized', None),
             'from_user': msg.get('from', None),
             'to_user': msg.get('to', None),
             'author': format_mobile_number_return_with_plus(msg.get('author')) if msg.get('author') else None,
@@ -28,9 +40,8 @@ class MessageParser:
             'media_base64': _data.get('body', None) if msg.get('hasMedia', False) else None,
             'from_me': msg.get('fromMe', False),
             'has_quoted_msg': msg.get('hasQuotedMsg', False),
-            'quoted_msg_id': _data.get('quotedStanzaID', None),
+            'quoted_msg_id': full_quoted_msg.get('id', {}).get('_serialized'),
             'quoted_msg': quoted_msg,
-            'quoted_participant': format_mobile_number_return_with_plus(_data.get('quotedParticipant')) if _data.get('quotedParticipant') else None,
             'vcards': msg.get('vCards', []),
             'is_gif': msg.get('isGif', False),
             'session_id': session_id,
@@ -53,7 +64,7 @@ class MessageParser:
             'body': quoted_msg_data.get('body', None)
         }
         parsed_message = {
-            'msg_id': _data.get("id", {}).get("id", None),
+            'msg_id': _data.get("id", {}).get("_serialized", None),
             'from_user': msg.get("from", None),
             'to_user': msg.get("to", None),
             'author': format_mobile_number_return_with_plus(msg.get('author')) if msg.get('author') else None,
@@ -67,7 +78,6 @@ class MessageParser:
             'has_quoted_msg': msg.get("hasQuotedMsg", False),
             'quoted_msg_id': _data.get("quotedStanzaID", None),
             'quoted_msg': quoted_msg,
-            'quoted_participant': format_mobile_number_return_with_plus(_data.get('quotedParticipant').get('user')) if _data.get('quotedParticipant') else None,
             'vcards': msg.get('vCards', []),
             'is_gif': msg.get("isGif", False),
             'session_id': session_id,
@@ -160,3 +170,25 @@ class MessageParser:
                     }
                 })
         return parsed_chats
+
+
+
+def write_media_to_s3(sender, attachment_data, session_id):
+    try:
+
+        sender = sender[:-5]
+
+        # Determine file extension
+        ext = mimetypes.guess_extension(attachment_data["mimetype"]) or "unknown"
+
+        file_name = f"whatsapp_hub_media/{session_id}/{sender}-{int(time.time() * 1000)}{ext}"
+
+        # Decode base64 data
+        file_bytes = base64.b64decode(attachment_data["data"])
+
+        upload_media_to_s3(file_name, file_bytes, attachment_data["mimetype"])
+        return file_name
+
+    except Exception as e:
+        print("Error:", e)
+        return None
