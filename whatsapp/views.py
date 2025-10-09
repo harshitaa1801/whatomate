@@ -595,7 +595,7 @@ class webhook(APIView):
         session_id = data.get("sessionId")
 
         print("webhook received: ", data)
-        if dataType in ["message", "media"]:
+        if dataType in ["message_create", "message_create_media"]:
             try:
                 user_metadata = Session_Data.objects.get(session_id=session_id,phone_number__isnull=False)
             except Session_Data.DoesNotExist:
