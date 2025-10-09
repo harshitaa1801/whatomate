@@ -78,7 +78,9 @@ class MessageParser:
 
     @classmethod
     def save_parsed_message_create(cls, parsed_data, session):
+        print("Saving message to database...")
         if parsed_data.get('msg_id') is not None:
+            print(f"Message ID: {parsed_data['msg_id']}")
             conv = Conversation.objects.get_or_create(
                 conversation_id=parsed_data['group_id'],
                 session=session,
@@ -86,8 +88,12 @@ class MessageParser:
                 conversation_name=parsed_data.get('group_name')
             )
 
+            print(f"Conversation: {conv[0]}")
+
             parsed_data['conversation'] = conv[0]
+            print("Creating message record...")
             message = Message.objects.create(**parsed_data)
+            print(f"Message created: {message}")
 
     @classmethod
     def save_parsed_message_create_with_dup_check(cls, parsed_data, dry_run=False):

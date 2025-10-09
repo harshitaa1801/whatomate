@@ -1,3 +1,4 @@
+import uuid
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
@@ -16,6 +17,7 @@ from .models import (
     WhatsappGroups,
     WhatsappContacts,
 )
+from users.models import Profile
 from django.http import HttpResponse, JsonResponse
 import json
 from django.core.exceptions import ObjectDoesNotExist
@@ -39,9 +41,20 @@ class startSession(APIView):
     def post(self, request, *args, **kwargs):
         try:
             user = request.user
+
+            session_uuid = uuid.uuid4()
+
+            while True:
+                if Session_Data.objects.filter(session_id=session_uuid).exists():
+                    print(f"UUID {session_uuid} already exists, generating a new one.")
+                    session_uuid = uuid.uuid4()
+                else:
+                    break
+
             session_id = Session_Data.objects.create(
                 user=user,
                 is_active=False,
+                session_id=session_uuid
             ).session_id
 
             wg_client = WhatsappGatewayHelper()
@@ -99,7 +112,7 @@ class sessionStatus(APIView):
             if not user_number:
                 return False, Response({"success": "false", "error": "Phone number not found, please complete the WhatsApp setup by scanning the QR code."}, status=status.HTTP_404_NOT_FOUND)
 
-            is_already_exists = Session_Data.objects.filter(phone_number=user_number)
+            is_already_exists = Session_Data.objects.filter(session_id=session_id, phone_number=user_number)
             if is_already_exists:
                 is_already_exists.update(session_id=session_id,is_active=True, updated_at=timezone.now())
                 # Agents.add_agent(user_id,agent_name="Owner",agent_number=user_number,user_type="owner")
@@ -652,8 +665,12 @@ class webhook(APIView):
                     print(f"This message is in exclued group: {name}. not saving.")
                     break
 
+
+            print("Saving message to database...")
+
             MessageParser.save_parsed_message_create(parsed_data, user_metadata)
 
+            
             print("Saved message from webhook to database.")
             author = parsed_data.get("author")
             message = parsed_data.get("body")
@@ -794,3 +811,4 @@ def send_whatsapp_message(request):
         error_message = f"Error sending message: {response_obj.text}"
         return Response({'message': error_message, 'status_code': response_obj.status_code},
                         status=status.HTTP_400_BAD_REQUEST)
+
