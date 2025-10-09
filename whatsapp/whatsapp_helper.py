@@ -92,8 +92,15 @@ class MessageParser:
 
             parsed_data['conversation'] = conv[0]
             print("Creating message record...")
-            message = Message.objects.create(**parsed_data)
-            print(f"Message created: {message}")
+            
+            try:
+                message = Message.objects.create(**parsed_data)
+                print(f"Message created: {message}")
+            except IntegrityError as e:
+                print(f"IntegrityError: {e}")
+            except Exception as e:
+                print(f"Error creating message: {e}")
+                print(f"Parsed data keys: {parsed_data.keys()}")
 
     @classmethod
     def save_parsed_message_create_with_dup_check(cls, parsed_data, dry_run=False):
