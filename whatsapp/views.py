@@ -607,7 +607,7 @@ class webhook(APIView):
             print("session:", session)
             
             parsed_data = MessageParser.parse_message_create(
-                session_id=session.session_id, message=message
+                session_id=session, message=message
             )
             print("parsed_data:", parsed_data)
             groups_to_exclude = ["status@broadcast"]

@@ -15,7 +15,7 @@ import ffmpeg
 class MessageParser:
 # media types: image, video, ptt
     @staticmethod
-    def parse_message_create(session_id, message):
+    def parse_message_create(session, message):
         msg = message.get('message')
         _data = msg.get('_data')
         full_quoted_msg = message.get('fullQuotedMsg', {})
@@ -25,7 +25,7 @@ class MessageParser:
 
         if media:
             print("Media found in message:", media)
-            media_path = write_media_to_s3(msg["from"], media, session_id)
+            media_path = write_media_to_s3(msg["from"], media, session.session_id)
 
         quoted_msg_data =  _data.get('quotedMsg', {})
         quoted_msg = {
@@ -49,7 +49,7 @@ class MessageParser:
             'quoted_msg': quoted_msg,
             'vcards': msg.get('vCards', []),
             'is_gif': msg.get('isGif', False),
-            'session_id': session_id,
+            'session': session,
             'group_id': _data.get('id', {}).get('remote', None),
             'group_name': message.get('groupName', None),
             'media_path': media_path
