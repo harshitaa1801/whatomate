@@ -39,7 +39,7 @@ class WhatsappGatewayHelper:
 
     def _get_payload_to_send_message(self, session_name, content, group_id, message_id, mentions, reply_msg_id=None, media_path=None):
         """Build payload and URL for sending a WhatsApp message."""
-        from .models import WhatsappMessage
+        from .models import Message
 
         message_url = None
         payload = {
@@ -51,9 +51,9 @@ class WhatsappGatewayHelper:
             message_url = f'message/reply/{session_name}/'
             if message_id:
                 try:
-                    message_obj = WhatsappMessage.objects.get(id=message_id)
+                    message_obj = Message.objects.get(id=message_id)
                     reply_msg_id = message_obj.msg_id
-                except WhatsappMessage.DoesNotExist:
+                except Message.DoesNotExist:
                     logger.error(f"WhatsappMessage with id {message_id} does not exist")
                     return None, None
             payload.update({
