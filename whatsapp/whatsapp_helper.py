@@ -15,7 +15,7 @@ class MessageParser:
     def parse_message_create(session_id, message):
         msg = message.get('message')
         _data = msg.get('_data')
-        full_quoted_msg = msg.get('fullQuotedMsg', {})
+        full_quoted_msg = message.get('fullQuotedMsg', {})
         media = msg.get('messageMedia', {})
 
         if media:
