@@ -18,6 +18,7 @@ from .models import (
 )
 from users.models import Profile
 from django.http import HttpResponse, JsonResponse
+from django.db.models import F
 import json
 from django.core.exceptions import ObjectDoesNotExist
 from .serializers import getActiveSessionsListSerializer, getSessionsListSerializer
@@ -698,7 +699,8 @@ class getChats(APIView):
             session_id__session_id=session_id
             ).values(
                 'conversation_id', 'is_group', 'session_id__session_name', 'conversation_name'
-                ).order_by('-last_message_at')
+                ).order_by(F('last_message_at').desc(nulls_last=True))
+
 
         conversation_ids = [conv['conversation_id'] for conv in conversations]
         latest_msgs = (
