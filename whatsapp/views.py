@@ -443,11 +443,15 @@ class getContacts(APIView):
             msg = {"success": "false", "error": str(e)}
             return Response(msg, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+
 class getGroupsMsg(APIView):
+    permission_classes = [IsAuthenticated]
+
     def post(self, request, *args, **kwargs):
         conn, cur = get_default_db_connection()
         try:
-            user_id = get_user_id_from_token(request)
+            user = request.user
+            user_id = user.id
             data = request.data
             group_id = data.get("group_id")
             session_id = data.get("session_id")
@@ -515,7 +519,6 @@ class getGroupsMsg(APIView):
                     "quoted_msg_reply_time": quoted_msg_reply_time,
                     "vcards": vcards,
                     "is_gif": is_gif,
-                    "user_type": user_type
                 }
                 for id, msg_id, from_user, to_user, author, author_name, body, message_type, timestamp, has_media, media_base64, from_me, has_quoted_msg, quoted_msg_id, quoted_msg, quoted_participant, quoted_participant_name, quoted_msg_reply_time, vcards, is_gif,user_type in messages
             ]

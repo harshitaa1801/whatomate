@@ -16,7 +16,8 @@ class MessageParser:
         msg = message.get('message')
         _data = msg.get('_data')
         full_quoted_msg = message.get('fullQuotedMsg', {})
-        media = msg.get('messageMedia', {})
+        media = message.get('messageMedia', {})
+        contact = message.get('contact', {})
 
         if media:
             print("Media found in message:", media)
@@ -31,8 +32,8 @@ class MessageParser:
             'msg_id': _data.get('id', {}).get('_serialized', None),
             'from_user': msg.get('from', None),
             'to_user': msg.get('to', None),
-            'author': format_mobile_number_return_with_plus(msg.get('author')) if msg.get('author') else None,
-            'author_name': _data.get('notifyName', None),
+            'author': f"+{(contact.get('number'))}",
+            'author_name': (contact.get('pushname')),
             'body': msg.get('body', None),
             'message_type': msg.get('type', None),
             'timestamp': datetime.fromtimestamp(msg.get('timestamp', None), tz=pytz.utc) if msg.get('timestamp') else None,
@@ -40,7 +41,7 @@ class MessageParser:
             'media_base64': _data.get('body', None) if msg.get('hasMedia', False) else None,
             'from_me': msg.get('fromMe', False),
             'has_quoted_msg': msg.get('hasQuotedMsg', False),
-            'quoted_msg_id': full_quoted_msg.get('id', {}).get('_serialized'),
+            'quoted_msg_id': full_quoted_msg.get('id', {}).get('_serialized') if full_quoted_msg else None,
             'quoted_msg': quoted_msg,
             'vcards': msg.get('vCards', []),
             'is_gif': msg.get('isGif', False),
