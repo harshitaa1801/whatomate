@@ -97,7 +97,7 @@ class MessageParser:
         print("Saving message to database...")
         if parsed_data.get('msg_id') is not None:
             print(f"Message ID: {parsed_data['msg_id']}")
-            conv = Conversation.objects.get_or_create(
+            conv = Conversation.objects.update_or_create(
                 conversation_id=parsed_data['group_id'],
                 session=session,
                 defaults={
