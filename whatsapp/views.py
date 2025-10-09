@@ -14,7 +14,6 @@ from .models import (
     Conversation,
     Message,
     Session_Data,
-    WhatsappGroups,
     WhatsappContacts,
 )
 from users.models import Profile
@@ -443,54 +442,6 @@ class getContacts(APIView):
             msg = {"success": "false", "error": str(e)}
             return Response(msg, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-
-class getGroups(APIView):
-    def post(self, request, *args, **kwargs):
-        user = request.user
-        try:
-            data = request.data
-            # session_id = data.get('sessionID')
-            session_ids = Session_Data.objects.filter(user=user).values_list(
-                "id", flat=True
-            )
-            groups = WhatsappGroups.objects.filter(session_id__in=session_ids)
-            if groups.exists():
-                group_list = []
-
-                for group in groups:
-                    session = Session_Data.objects.get(
-                            id=group.session_id
-                        )
-
-                    group_info = {
-                        "group_id": group.group_id,
-                        "name": group.group_name,
-                        "session_name": session.session_name,
-                        "session_id": session.session_id,
-                    }
-                    group_list.append(group_info)
-                return JsonResponse(
-                    {
-                        "success": "true",
-                        "groups": group_list,
-                        "groups_count": len(group_list),
-                    }
-                )
-            else:
-                return JsonResponse({"success": "false", "error": "Groups not found."})
-        except Session_Data.DoesNotExist:
-            return JsonResponse(
-                {
-                    "success": "false",
-                    "error": "User data not found for the provided session ID",
-                },
-                status=404,
-            )
-        except Exception as e:
-            msg = {"success": "false", "error": str(e)}
-            return Response(msg, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-
 class getGroupsMsg(APIView):
     def post(self, request, *args, **kwargs):
         conn, cur = get_default_db_connection()
@@ -743,7 +694,12 @@ class getChats(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         
-        conversations = Conversation.objects.filter(session_id__session_id=session_id).values('conversation_id', 'is_group', 'session_id__session_name', 'conversation_name')
+        conversations = Conversation.objects.filter(
+            session_id__session_id=session_id
+            ).values(
+                'conversation_id', 'is_group', 'session_id__session_name', 'conversation_name'
+                ).order_by('-last_message_at')
+
         conversation_ids = [conv['conversation_id'] for conv in conversations]
         latest_msgs = (
             Message.objects.filter(conversation__conversation_id__in=conversation_ids)

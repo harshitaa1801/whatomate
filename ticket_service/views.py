@@ -6,7 +6,6 @@ from .agents import Agents
 from .tickets import TicketService
 from whatsapp.utils import validate_mobile_number
 from .models import WhatsappTickets
-from whatsapp.models import WhatsappGroups
 
 
 
@@ -87,11 +86,7 @@ class getTickets(APIView):
 
             open_tickets = []
             for id, created_at, updated_at, status, last_message, customer, group_id in tickets:
-                try:
-                    group_name = WhatsappGroups.objects.filter(group_id=group_id).latest('id').group_name
-                except WhatsappGroups.DoesNotExist:
-                    print(f"Error: WhatsappGroups matching query does not exist for group_id: {group_id}")
-                    group_name = None
+                group_name = None
                 ticket = {
 
                     "id": id,

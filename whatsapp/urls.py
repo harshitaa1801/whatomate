@@ -20,7 +20,6 @@ urlpatterns = [
     path('group/members/list/',views.get_group_members, name='get_group_members'),
 
     path('getContacts/',views.getContacts.as_view(), name='getContacts'),
-    path('getGroups/',views.getGroups.as_view(), name='getGroups'),
     path('downloadMedia/',views.downloadMedia.as_view(), name='downloadMedia'),
     path('webhook/',views.webhook.as_view(), name='webhook'),
     path('syncOldMsgs/',views.syncOldMsgs.as_view(), name='syncOldMsgs')
