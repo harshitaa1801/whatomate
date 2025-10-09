@@ -84,9 +84,11 @@ class MessageParser:
             conv = Conversation.objects.get_or_create(
                 conversation_id=parsed_data['group_id'],
                 session=session,
-                is_group=parsed_data['group_id'].endswith('@g.us'),
-                conversation_name=parsed_data.get('group_name'),
-                last_message_at=parsed_data.get('timestamp')
+                defaults={
+                    'conversation_name': parsed_data.get('group_name'),
+                    'is_group': parsed_data['group_id'].endswith('@g.us'),
+                    'last_message_at': parsed_data.get('timestamp')
+                }            
             )
 
             print(f"Conversation: {conv[0]}")

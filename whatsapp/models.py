@@ -53,7 +53,8 @@ class Conversation(models.Model):
         return f'{self.conversation_id} - {self.conversation_name} - {self.session}'
     
     class Meta:
-        verbose_name_plural = "Whatsapp Conversations"
+        verbose_name_plural = "Whatsapp Conversations"    
+        unique_together = ('session', 'conversation_id')
 
 class Message(models.Model):
     id = models.AutoField(primary_key=True)
