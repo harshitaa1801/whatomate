@@ -9,7 +9,7 @@ User = get_user_model()
 class Session_Data(models.Model):
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE, db_column='user_id')
-    session_id = models.UUIDField(default=uuid.uuid4, editable=False)
+    session_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     session_name = models.CharField(null=True, default=None)
     session_description = models.CharField(null=True, default=None)
     phone_number = models.CharField(null=True, default=None)

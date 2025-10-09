@@ -812,3 +812,49 @@ def send_whatsapp_message(request):
         return Response({'message': error_message, 'status_code': response_obj.status_code},
                         status=status.HTTP_400_BAD_REQUEST)
 
+
+
+
+
+@api_view(['POST'])
+def get_group_members(request):
+    group_id=request.data.get('group_id', None)
+    session_id = request.data.get('sessionID', None)
+
+    if not group_id:
+        return Response({'message': 'No input provided'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        session = Session_Data.objects.get(session_id=session_id)
+    except Session_Data.DoesNotExist:
+        return Response({'message': 'Invalid session ID or session is not active.'}, status=status.HTTP_404_NOT_FOUND)
+
+    print(session.session_name)
+
+    group_members=[]
+    try:
+        wg_client = WhatsappGatewayHelper()
+        response = wg_client.get_group_members(session.session_id, group_id)
+
+        group_data = response.json()
+        print(group_id)
+        print(group_data)
+        if 'chat' in group_data and 'groupMetadata' in group_data['chat']:
+
+            participants_data = group_data['chat']['groupMetadata']['participants']
+            
+            for participant in participants_data:
+                user_mobile = '+' + participant['id']['user']
+                print(user_mobile)
+
+                group_members.append({
+                    "name": user_mobile,        # TODO to be changed later to contact name
+                    "phone_number": user_mobile
+                })
+        else:
+            print('Invalid format')
+
+    except requests.exceptions.Timeout:
+        return Response({'message':'Request timed out'}, status=status.HTTP_408_REQUEST_TIMEOUT)
+
+    return Response({"data":group_members}, status=status.HTTP_200_OK)

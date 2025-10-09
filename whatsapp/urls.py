@@ -17,6 +17,7 @@ urlpatterns = [
     path('chat/messages/',views.getGroupsMsg.as_view(), name='getGroupsMsg'),
 
     path('message/send/',views.send_whatsapp_message, name='sendMessage'),
+    path('group/members/list/',views.get_group_members, name='get_group_members'),
 
     path('getContacts/',views.getContacts.as_view(), name='getContacts'),
     path('getGroups/',views.getGroups.as_view(), name='getGroups'),

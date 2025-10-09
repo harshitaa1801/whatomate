@@ -119,3 +119,11 @@ class WhatsappGatewayHelper:
             return None
 
         return self._send_request(message_url, 'POST', payload=payload, timeout=10)
+
+    def get_group_members(self, session_id, group_id):
+        endpoint = f"groupChat/getClassInfo/{session_id}"
+        data = {
+            "chatId": group_id
+            }
+        
+        return self._send_request(endpoint, 'POST', payload=data, timeout=10)
