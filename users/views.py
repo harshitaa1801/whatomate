@@ -181,3 +181,46 @@ class ThirdPartyIntegrationView(APIView):
             status=status.HTTP_200_OK
         )
 
+
+class ProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        user = request.user
+        try:
+            profile = user.profile  # Assuming a OneToOne relationship named 'profile'
+            profile_data = {
+                'phone_number': profile.phone_number,
+                'organisation_name': profile.organisation_name,
+            }
+        except Exception as e:
+            profile_data = {}
+
+        user_data = {
+            'email': user.email,
+            'first_name': user.first_name,
+            'last_name': user.last_name,
+        }
+        
+        user_data.update(profile_data)
+
+        return Response(user_data, status=status.HTTP_200_OK)
+    
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        data = request.data
+
+        # Update user fields
+        # Not needed right now
+        # user.first_name = data.get('first_name', user.first_name)
+        # user.last_name = data.get('last_name', user.last_name)
+        # user.save()
+
+        # Update or create profile fields
+        profile, created = Profile.objects.get_or_create(user=user)
+        profile.phone_number = data.get('phone_number', profile.phone_number)
+        profile.organisation_name = data.get('organisation_name', profile.organisation_name)
+
+        profile.save()
+
+        return Response({'message': 'Profile updated successfully'}, status=status.HTTP_200_OK)

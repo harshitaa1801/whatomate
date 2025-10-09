@@ -9,4 +9,6 @@ urlpatterns = [
     path('refresh_token/',views.RefreshTokenView.as_view(), name='refresh_token'),
     path('google-login-internal/',views.GoogleLoginView.as_view(), name='google-login-internal'),
     path('third-party-integration/',views.ThirdPartyIntegrationView.as_view(), name='third-party-integration'),
+
+    path('profile/',views.ProfileView.as_view(), name='profile'),
 ]
