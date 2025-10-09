@@ -189,15 +189,15 @@ def write_media_to_s3(sender, attachment_data, session_id):
         # Determine file extension
         ext = mimetypes.guess_extension(mimetype) or "unknown"
 
+        # Decode base64 data first
+        file_bytes = base64.b64decode(file_content)
+
         if mimetype in ['audio/ogg', 'audio/opus', 'audio/ogg; codecs=opus']:
-            file_content = convert_ogg_to_mp3(file_content)
+            file_bytes = convert_ogg_to_mp3(file_bytes)
             ext = '.mp3'
             mimetype = 'audio/mp3'
 
         file_name = f"whatsapp_hub_media/{session_id}/{sender}-{int(time.time() * 1000)}{ext}"
-
-        # Decode base64 data
-        file_bytes = base64.b64decode(file_content)
 
         upload_media_to_s3(file_name, file_bytes, mimetype)
         return file_name
