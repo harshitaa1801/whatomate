@@ -68,6 +68,7 @@ class Message(models.Model):
     timestamp = models.DateTimeField()
     has_media = models.BooleanField(default=False)
     media_base64 = models.TextField(null=True)
+    media_path = models.CharField(max_length=512, null=True)
     from_me = models.BooleanField(default=False)
     has_quoted_msg = models.BooleanField(default=False)
     quoted_msg_id = models.CharField(max_length=255, null=True)

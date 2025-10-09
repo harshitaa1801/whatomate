@@ -3,7 +3,7 @@ import boto3
 
 def upload_media_to_s3(file_name, file_bytes, mimetype):
     s3_client = boto3.client('s3', region_name='ap-south-1')
-    WHATSAPP_MEDIA_BUCKET = "gh-public-contents"
+    WHATSAPP_MEDIA_BUCKET = "gh-private-contents"
 
     # Upload to S3
     s3_client.put_object(

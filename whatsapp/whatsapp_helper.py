@@ -1,3 +1,5 @@
+import os
+import tempfile
 from services.aws import upload_media_to_s3
 from .models import Conversation, Message
 from datetime import datetime
@@ -8,6 +10,7 @@ from django.db import IntegrityError
 import mimetypes
 import base64
 import time
+import ffmpeg
 
 class MessageParser:
 # media types: image, video, ptt
@@ -18,10 +21,11 @@ class MessageParser:
         full_quoted_msg = message.get('fullQuotedMsg', {})
         media = message.get('messageMedia', {})
         contact = message.get('contact', {})
+        media_path = None
 
         if media:
             print("Media found in message:", media)
-            write_media_to_s3(msg["from"], media, session_id)
+            media_path = write_media_to_s3(msg["from"], media, session_id)
 
         quoted_msg_data =  _data.get('quotedMsg', {})
         quoted_msg = {
@@ -47,7 +51,8 @@ class MessageParser:
             'is_gif': msg.get('isGif', False),
             'session_id': session_id,
             'group_id': _data.get('id', {}).get('remote', None),
-            'group_name': message.get('groupName', None)
+            'group_name': message.get('groupName', None),
+            'media_path': media_path
         }
         return parsed_message
 
@@ -178,18 +183,52 @@ def write_media_to_s3(sender, attachment_data, session_id):
     try:
 
         sender = sender[:-5]
+        file_content = attachment_data["data"]
+        mimetype = attachment_data["mimetype"]
 
         # Determine file extension
-        ext = mimetypes.guess_extension(attachment_data["mimetype"]) or "unknown"
+        ext = mimetypes.guess_extension(mimetype) or "unknown"
+
+        if mimetypes.guess_type(mimetype)[0] in ['audio/ogg', 'audio/opus']:
+            file_content = convert_ogg_to_mp3(file_content)
+            ext = '.mp3'
+            mimetype = 'audio/mp3'
 
         file_name = f"whatsapp_hub_media/{session_id}/{sender}-{int(time.time() * 1000)}{ext}"
 
         # Decode base64 data
-        file_bytes = base64.b64decode(attachment_data["data"])
+        file_bytes = base64.b64decode(file_content)
 
-        upload_media_to_s3(file_name, file_bytes, attachment_data["mimetype"])
+        upload_media_to_s3(file_name, file_bytes, mimetype)
         return file_name
 
     except Exception as e:
         print("Error:", e)
         return None
+    
+
+
+def convert_ogg_to_mp3(file_content):
+   try:
+       with tempfile.NamedTemporaryFile(delete=False) as input_file:
+           input_file.write(file_content)
+           input_path = input_file.name
+
+       output_path = input_path + '.mp3'
+
+       # Use ffmpeg-python for conversion
+       ffmpeg.input(input_path).output(output_path, acodec='libmp3lame').run(overwrite_output=True)
+
+       with open(output_path, 'rb') as output_file:
+           converted_content = output_file.read()
+
+       os.unlink(input_path)
+       os.unlink(output_path)
+
+       file_content = converted_content
+       return file_content
+
+   except Exception as e:
+       print(f"Error during audio conversion: {e}")
+       return False
+   
