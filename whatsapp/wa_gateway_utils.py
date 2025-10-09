@@ -109,10 +109,10 @@ class WhatsappGatewayHelper:
         endpoint = f"session/restart/{session_id}/"
         return self._send_request(endpoint, 'GET', timeout=10)
     
-    def send_message(self, session_name, chat_id, content, message_id=None, mentions=None, reply_msg_id=None, media_path=None):
+    def send_message(self, session_name, chat_id, content, message_id=None, mentions=None, media_path=None):
         """Send a WhatsApp message through the gateway."""
         payload, message_url = self._get_payload_to_send_message(
-            session_name, content, chat_id, message_id, mentions, reply_msg_id, media_path
+            session_name, content, chat_id, message_id, mentions, media_path
         )
 
         print("Payload to send:", payload)
