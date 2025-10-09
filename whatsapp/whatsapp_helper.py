@@ -94,6 +94,7 @@ class MessageParser:
             print("Creating message record...")
             
             try:
+                del parsed_data['group_name']
                 message = Message.objects.create(**parsed_data)
                 print(f"Message created: {message}")
             except IntegrityError as e:
