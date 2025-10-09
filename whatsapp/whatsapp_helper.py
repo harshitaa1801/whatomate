@@ -189,7 +189,7 @@ def write_media_to_s3(sender, attachment_data, session_id):
         # Determine file extension
         ext = mimetypes.guess_extension(mimetype) or "unknown"
 
-        if mimetypes.guess_type(mimetype)[0] in ['audio/ogg', 'audio/opus']:
+        if mimetype in ['audio/ogg', 'audio/opus', 'audio/ogg; codecs=opus']:
             file_content = convert_ogg_to_mp3(file_content)
             ext = '.mp3'
             mimetype = 'audio/mp3'
