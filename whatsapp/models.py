@@ -39,25 +39,16 @@ class WhatsappContacts(models.Model):
         verbose_name_plural = "Whatsapp Contacts"
 
 
-class WhatsappGroups(models.Model):
-    id = models.AutoField(primary_key=True)
-    session = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
-    group_id = models.CharField()
-    group_name = models.CharField()
-
-    def __str__(self):
-        return f'{self.group_id} - {self.group_name} - {self.session}'
-    
-    class Meta:
-        verbose_name_plural = "Whatsapp Groups"
-
 class Conversation(models.Model):
     id = models.AutoField(primary_key=True)
     session = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
     conversation_id = models.CharField()
     conversation_name = models.CharField()
     is_group = models.BooleanField(default=False)
+    last_message_at = models.DateTimeField(null=True, default=None)
 
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(default=timezone.now)
     def __str__(self):
         return f'{self.conversation_id} - {self.conversation_name} - {self.session}'
     
