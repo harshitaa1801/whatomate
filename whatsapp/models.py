@@ -77,7 +77,7 @@ class Message(models.Model):
     vcards = models.JSONField(default=list)
     is_gif = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
-    session_id = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
+    session = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True)
     group_id = models.CharField(max_length=255)
     conversation = models.ForeignKey(Conversation, on_delete=models.SET_NULL, null=True)
 
