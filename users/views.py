@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.decorators import permission_classes
-from .models import TokenLogs, RegistrationType
+from .models import Profile, TokenLogs, RegistrationType
 from django.utils import timezone
 from google.oauth2 import id_token
 from google.auth.transport import requests as grequests
@@ -44,17 +44,17 @@ class RegisterView(APIView):
 @permission_classes([AllowAny])
 class LoginView(APIView):
     def post(self, request, *args, **kwargs):
-        email = request.data.get('username')
+        username = request.data.get('username')
         password = request.data.get('password')
 
         # Check if the user exists
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(username=username)
         except User.DoesNotExist:
             return Response({'message': 'User does not exist'}, status=status.HTTP_404_NOT_FOUND)
         
         # User exists, now try to authenticate
-        user = authenticate(request, email=email, password=password)
+        user = authenticate(request, username=username, password=password)
 
         if user is not None:
             # Authentication successful, generate tokens
