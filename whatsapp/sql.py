@@ -1,95 +1,63 @@
-def get_group_msg_sql(group_id, session_id,user_id,limit=100):
-    sql = f"""
-    waw.id,
-    waw.msg_id,
-    waw.from_user,
-    waw.to_user,
-    waw.author,
-    waw.author_name,
-    waw.body,
-    waw.message_type,
-    waw.timestamp,
-    waw.has_media,
-    waw.media_base64,
-    waw.from_me,
-    waw.has_quoted_msg,
-    wp.id as quoted_msg_id,
-    waw.quoted_msg,
-    wp.author as quoted_participant,
-    wp.author_name AS quoted_participant_name,
-    waw.vcards,
-    waw.is_gif
-FROM 
-    whatsapp_message AS waw
-LEFT JOIN 
-    whatsapp_message AS wp
-    ON waw.quoted_msg_id = wp.msg_id
-WHERE 
-    waw.group_id = '{group_id}'
-    AND waw.session_id = {session_id}
-ORDER BY 
-    waw.timestamp DESC
-LIMIT {limit};
+def get_group_msg_sql(group_id, session_id, user_id, cursor=None, direction="prev", limit=100):
     """
-    return sql
+    Unified pagination query for group messages.
 
+    Args:
+        group_id: Group identifier
+        session_id: Session identifier
+        user_id: User identifier
+        cursor: Message ID to paginate from (None for latest messages)
+        direction: "prev" for older messages, "next" for newer messages
+        limit: Number of messages to return
 
-def get_group_msg_prev_sql(group_id, session_id,user_id,msg_id,limit=100):
-    sql = f"""
-        SELECT 
-            waw.id, waw.msg_id, waw.from_user, waw.to_user, waw.author, waw.author_name, 
-            waw.body, waw.message_type, waw.timestamp, waw.has_media, waw.media_base64, 
-            waw.from_me, waw.has_quoted_msg, waw.quoted_msg_id, waw.quoted_msg, waw.quoted_participant,
-            MAX(wp.author_name) AS quoted_participant_name,
-            MAX(wpr.timestamp) AS quoted_msg_reply_time,
-            waw.vcards, waw.is_gif,
-            COALESCE(twa.user_type, 'user') AS user_type
-        FROM 
-            whatsapp_message waw 
-        LEFT JOIN 
-            whatsapp_message wp ON waw.quoted_participant = wp.author
-        LEFT JOIN 
-            whatsapp_message wpr ON waw.msg_id = wpr.msg_id
-        LEFT JOIN 
-            ticket_service_whatsappagents twa ON waw.author = twa.agent_number AND twa.user_id = '{user_id}'
-        WHERE 
-            waw.group_id = '{group_id}' AND waw.session_id = '{session_id}' AND waw.msg_id < '{msg_id}'
-        GROUP BY 
-            waw.id, waw.msg_id, waw.from_user, waw.to_user, waw.author, waw.author_name, 
-            waw.body, waw.message_type, waw.timestamp, waw.has_media, waw.media_base64, 
-            waw.from_me, waw.has_quoted_msg, waw.quoted_msg_id, waw.quoted_msg, waw.quoted_participant,
-            waw.vcards, waw.is_gif, twa.user_type
-        ORDER BY
-            waw.timestamp DESC limit {limit};
+    Returns:
+        SQL query string
     """
-    return sql
 
-def get_group_msg_next_sql(group_id, session_id,user_id,msg_id,limit=100):
+    # Build WHERE clause
+    where_conditions = [
+        f"waw.group_id = '{group_id}'",
+        f"waw.session_id = '{session_id}'"
+    ]
+
+    if cursor:
+        if direction == "prev":
+            where_conditions.append(f"waw.msg_id < '{cursor}'")
+        elif direction == "next":
+            where_conditions.append(f"waw.msg_id > '{cursor}'")
+
+    where_clause = " AND ".join(where_conditions)
+
     sql = f"""
-        SELECT 
-            waw.id, waw.msg_id, waw.from_user, waw.to_user, waw.author, waw.author_name, 
-            waw.body, waw.message_type, waw.timestamp, waw.has_media, waw.media_base64, 
-            waw.from_me, waw.has_quoted_msg, waw.quoted_msg_id, waw.quoted_msg, waw.quoted_participant,
-            MAX(wp.author_name) AS quoted_participant_name,
-            MAX(wpr.timestamp) AS quoted_msg_reply_time,
-            waw.vcards, waw.is_gif,
-            COALESCE(twa.user_type, 'user') AS user_type
+        SELECT
+            waw.id,
+            waw.msg_id,
+            waw.from_user,
+            waw.to_user,
+            waw.author,
+            waw.author_name,
+            waw.body,
+            waw.message_type,
+            waw.timestamp,
+            waw.has_media,
+            waw.media_base64,
+            waw.from_me,
+            waw.has_quoted_msg,
+            wp.id as quoted_msg_id,
+            waw.quoted_msg,
+            wp.author as quoted_participant,
+            wp.author_name AS quoted_participant_name,
+            waw.vcards,
+            waw.is_gif
         FROM 
-            whatsapp_message waw 
+            whatsapp_message AS waw
         LEFT JOIN 
-            whatsapp_message wp ON waw.quoted_participant = wp.author
-        LEFT JOIN 
-            whatsapp_message wpr ON waw.msg_id = wpr.msg_id
-        LEFT JOIN 
-            ticket_service_whatsappagents twa ON waw.author = twa.agent_number AND twa.user_id = '{user_id}'
-        WHERE 
-            waw.group_id = '{group_id}' AND waw.session_id = '{session_id}' AND waw.msg_id > '{msg_id}'
-        GROUP BY 
-            waw.id, waw.msg_id, waw.from_user, waw.to_user, waw.author, waw.author_name, 
-            waw.body, waw.message_type, waw.timestamp, waw.has_media, waw.media_base64, 
-            waw.from_me, waw.has_quoted_msg, waw.quoted_msg_id, waw.quoted_msg, waw.quoted_participant,
-            waw.vcards, waw.is_gif, twa.user_type
+            whatsapp_message AS wp
+            ON waw.quoted_msg_id = wp.msg_id
+        WHERE
+            {where_clause}
         ORDER BY
-            waw.timestamp DESC limit {limit};
+            waw.timestamp DESC
+        LIMIT {limit};
     """
     return sql

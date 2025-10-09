@@ -29,7 +29,7 @@ from rest_framework.permissions import IsAuthenticated
 
 from .utils import get_default_db_connection, get_user_number
 from .whatsapp_helper import MessageParser
-from .sql import get_group_msg_sql, get_group_msg_prev_sql, get_group_msg_next_sql
+from .sql import get_group_msg_sql
 from ticket_service.agents import Agents
 from ticket_service.tickets import TicketService
 from ticket_service.models import WhatsappAgents
@@ -455,17 +455,15 @@ class getGroupsMsg(APIView):
             data = request.data
             group_id = data.get("group_id")
             session_id = data.get("session_id")
-            msg_type = data.get("msg_type", "latest")
-            msg_id = None
-            if msg_type.lower() not in ["latest", "next", "prev"]:
+            cursor = data.get("cursor")
+            direction = data.get("direction", "prev")
+            limit = data.get("limit", 100)
+
+            if direction not in ["prev", "next"]:
                 return Response(
-                    {"success": "false", "message": "msg_type is invalid. Must be 'latest', 'next', or 'prev'."},
+                    {"success": "false", "message": "direction is invalid. Must be 'prev' or 'next'."},
                     status=status.HTTP_400_BAD_REQUEST)
-            if msg_type != "latest":
-                msg_id = data.get("msg_id")
-                if msg_id is None:
-                    return Response({"success": "false", "message": "msg_id is required."},
-                                    status=status.HTTP_400_BAD_REQUEST)
+
             if not user_id or not group_id or not session_id:
                 return Response(
                     {"success": "false", "error": "one or more fields not provided."},
@@ -484,16 +482,17 @@ class getGroupsMsg(APIView):
                 )
 
             id = Session_Data.objects.filter(session_id=session_id,phone_number__isnull=False).values_list('id', flat=True).first()
-            sql = None
-            if msg_type == "latest":
-                sql = get_group_msg_sql(group_id=group_id,session_id=id,user_id=user_id,limit=100)
-                print(sql)
-            elif msg_type.lower() == "next":
-                sql = get_group_msg_next_sql(group_id=group_id, session_id=id, user_id=user_id,msg_id=msg_id, limit=100)
-            elif msg_type.lower() == "prev":
-                sql = get_group_msg_prev_sql(group_id=group_id, session_id=id, user_id=user_id,msg_id=msg_id, limit=100)
-            if sql is None:
-                return Response({"success": "false", "message": "Error while getting msg, getting None type"},status=status.HTTP_400_BAD_REQUEST)
+
+            sql = get_group_msg_sql(
+                group_id=group_id,
+                session_id=id,
+                user_id=user_id,
+                cursor=cursor,
+                direction=direction,
+                limit=limit
+            )
+            print(sql)
+
             cur.execute(sql)
             msg = cur.fetchall()
             messages = msg[::-1]
@@ -516,7 +515,6 @@ class getGroupsMsg(APIView):
                     "quoted_msg": quoted_msg,
                     "quoted_participant": quoted_participant,
                     "quoted_participant_name": quoted_participant_name,
-                    "quoted_msg_reply_time": quoted_msg_reply_time,
                     "vcards": vcards,
                     "is_gif": is_gif,
                 }
