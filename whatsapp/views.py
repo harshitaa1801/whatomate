@@ -875,13 +875,18 @@ def get_session_health(request):
     
     try:
         session = Session_Data.objects.get(session_id=session_id)
-        last_status = Session_Status.objects.filter(session=session).order_by('-timestamp').first()
-        if not last_status:
-            return Response({'message': 'No status found for this session'}, status=status.HTTP_404_NOT_FOUND)
-        
-        time_diff = timezone.now() - last_status.created_at
-        if time_diff > timedelta(minutes=10):
-            health_status = 'unhealthy'
+        last_status = Session_Status.objects.filter(session=session).order_by('-created_at').first()
+        if not last_status or timezone.now() - last_status.created_at > timedelta(minutes=10):
+            wg_client = WhatsappGatewayHelper()
+            response_obj = wg_client.check_status(session_id=session_id)
+            if not response_obj:
+                health_status = 'unhealthy'
+
+            response = response_obj.json()
+            if response.get('success') and response.get('state') in ['CONNECTED']:
+                health_status = 'healthy'
+            else:
+                health_status = 'unhealthy'
 
         else:
             if last_status.status in ['connected']:
