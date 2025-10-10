@@ -23,6 +23,9 @@ class MessageParser:
         contact = message.get('contact', {})
         media_path = None
 
+        if _data.get('type') in ['notification_template', "e2e_notification", "gp2"]:
+            return None
+
         if media:
             print("Media found in message:", media)
             media_path = write_media_to_s3(msg["from"], media, session.session_id)

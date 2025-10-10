@@ -617,6 +617,9 @@ class webhook(APIView):
             parsed_data = MessageParser.parse_message_create(
                 session=session, message=message
             )
+            if not parsed_data:
+                print("No parsable data found in message, skipping.")
+                return Response("ok")
             print("parsed_data:", parsed_data)
             groups_to_exclude = ["status@broadcast"]
             # Check if parsed_data.get("group_id") is in the list
