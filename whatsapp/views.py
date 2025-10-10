@@ -880,24 +880,22 @@ def get_session_health(request):
             wg_client = WhatsappGatewayHelper()
             response_obj = wg_client.check_status(session_id=session_id)
             if not response_obj:
-                health_status = 'unhealthy'
+                health_status = 'disconnected'
 
             response = response_obj.json()
             if response.get('success') and response.get('state') in ['CONNECTED']:
-                health_status = 'healthy'
+                health_status = 'connected'
             else:
-                health_status = 'unhealthy'
+                health_status = 'disconnected'
 
         else:
             if last_status.status in ['connected']:
-                health_status = 'healthy'
+                health_status = 'connected'
             else:
-                health_status = 'unhealthy'
+                health_status = 'disconnected'
         
         return Response({
             'session_id': session_id,
-            'last_status': last_status.status,
-            'last_updated': last_status.created_at,
             'health_status': health_status
         }, status=status.HTTP_200_OK)
     except Session_Data.DoesNotExist:
