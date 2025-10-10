@@ -204,7 +204,17 @@ class activeSessionsList(APIView):
             user = request.user
             session_list_data = Session_Data.objects.filter(
                 user=user, is_active=True
-            ).values_list("id", "user_id", "created_at", "session_id", "updated_at")
+            ).values_list(
+                "id",
+                "user_id",
+                "created_at",
+                "session_id",
+                "updated_at",
+                "is_active",
+                "session_name",
+                "session_description",
+                "phone_number",
+            )
             session_list = [
                 {
                     "id": id,
@@ -212,8 +222,12 @@ class activeSessionsList(APIView):
                     "created_at": created_at,
                     "sessionId": session_id,
                     "updated_at": updated_at,
+                    "is_active": is_active,
+                    "session_name": session_name,
+                    "description": session_description,
+                    "phone_number": phone_number,
                 }
-                for id, user_id, created_at, session_id, updated_at in session_list_data
+                for id, user_id, created_at, session_id, updated_at, is_active, session_name, session_description, phone_number in session_list_data
             ]
             serializer = getActiveSessionsListSerializer(
                 data={"session_list": session_list, "session_count": len(session_list)}
