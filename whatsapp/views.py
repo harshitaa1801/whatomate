@@ -1,9 +1,11 @@
+from datetime import datetime
 import uuid
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.views import APIView
 from chat_data.utils import get_user_id_from_token
+from services.aws import generate_presigned_url
 from whatsapp.tasks import sync_chats
 from whatsapp_chat_viewer_backend.settings import (
     WHATSAPP_API_BASE_URL,
@@ -506,6 +508,7 @@ class getGroupsMsg(APIView):
                     "timestamp": timestamp,
                     "has_media": has_media,
                     "media_base64": media_base64,
+                    "media_path": media_path,
                     "from_me": from_me,
                     "has_quoted_msg": has_quoted_msg,
                     "quoted_msg_id": quoted_msg_id,
@@ -515,7 +518,7 @@ class getGroupsMsg(APIView):
                     "vcards": vcards,
                     "is_gif": is_gif,
                 }
-                for id, msg_id, from_user, to_user, author, author_name, body, message_type, timestamp, has_media, media_base64, from_me, has_quoted_msg, quoted_msg_id, quoted_msg, quoted_participant, quoted_participant_name, vcards, is_gif in messages
+                for id, msg_id, from_user, to_user, author, author_name, body, message_type, timestamp, has_media, media_base64, media_path, from_me, has_quoted_msg, quoted_msg_id, quoted_msg, quoted_participant, quoted_participant_name, vcards, is_gif in messages
             ]
             return Response({"data": messages_list}, status=status.HTTP_200_OK)
         except Exception as e:
@@ -819,3 +822,34 @@ def get_group_members(request):
         return Response({'message':'Request timed out'}, status=status.HTTP_408_REQUEST_TIMEOUT)
 
     return Response({"data":group_members}, status=status.HTTP_200_OK)
+
+
+
+class get_media(APIView):
+    def post(self, request, *args, **kwargs):
+        """Generate a presigned URL to share an S3 object
+
+        :param file_name: string
+        :param expiration: Time in seconds for the presigned URL to remain valid
+        :return: Presigned URL as string. If error, returns None.
+        """
+
+        # Generate a presigned URL for the S3 object
+        file_name = request.data.get('file_name')
+        session_id = request.data.get('session_id')
+        expiration = request.data.get('expiration', 120)
+
+        if not file_name or not session_id:
+            return Response({'message': 'Missing parameters'}, status=status.HTTP_400_BAD_REQUEST)
+
+        session = Session_Data.objects.filter(session_id=session_id, user=request.user).first()
+        if not session:
+            return Response({'message': 'Invalid session ID or session is not active.'}, status=status.HTTP_404_NOT_FOUND)
+        
+        file_content = file_name.split('/')
+        if file_content[1] != session.session_id:
+            return Response({'message': 'You are not authorized to access this file.'}, status=status.HTTP_403_FORBIDDEN)
+
+        response = generate_presigned_url(file_name, expiration)
+        return Response({'temp_url': response},status=status.HTTP_200_OK)
+    

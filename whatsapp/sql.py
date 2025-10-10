@@ -41,6 +41,7 @@ def get_group_msg_sql(group_id, session_id, user_id, cursor=None, direction="pre
             waw.timestamp,
             waw.has_media,
             waw.media_base64,
+            waw.media_path,
             waw.from_me,
             waw.has_quoted_msg,
             wp.id as quoted_msg_id,

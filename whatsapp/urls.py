@@ -18,6 +18,7 @@ urlpatterns = [
 
     path('message/send/',views.send_whatsapp_message, name='sendMessage'),
     path('group/members/list/',views.get_group_members, name='get_group_members'),
+    path('get-media/',views.get_media.as_view(), name='getS3PresignedUrl'),
 
     path('getContacts/',views.getContacts.as_view(), name='getContacts'),
     path('downloadMedia/',views.downloadMedia.as_view(), name='downloadMedia'),

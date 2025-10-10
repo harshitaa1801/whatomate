@@ -111,34 +111,6 @@ class FileUploadView(APIView):
         #         return os.path.join(directory, filename)
         return None
 
-class getS3PresignedUrl(APIView):
-    def post(self, request, *args, **kwargs):
-        """Generate a presigned URL to share an S3 object
-
-        :param bucket_name: string
-        :param object_name: string
-        :param expiration: Time in seconds for the presigned URL to remain valid
-        :return: Presigned URL as string. If error, returns None.
-        """
-        # Generate a presigned URL for the S3 object
-        bucket_name = S3_TMP_BUCKET_NAME
-        object_name = request.data.get('object_name')
-        expiration = request.data.get('expiration',36000)
-        s3_client = boto3.client('s3',
-                                aws_access_key_id=S3_TMP_BUCKET_ACCESS_KEY,
-                                aws_secret_access_key=S3_TMP_BUCKET_SECRET_KEY,
-                                region_name=S3_TMP_BUCKET_REGION)
-        try:
-            response = s3_client.generate_presigned_url('get_object',
-                                                        Params={'Bucket': bucket_name,
-                                                                'Key': object_name},
-                                                        ExpiresIn=expiration)
-        except ClientError as e:
-            print(e)
-            return None
-
-        return Response(response,status=status.HTTP_200_OK)
-    
 class getSavedChatList(APIView):
     def post(self, request, *args, **kwargs):
         user_id = get_user_id_from_token(request)
