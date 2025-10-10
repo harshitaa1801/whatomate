@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.views import APIView
 from chat_data.utils import get_user_id_from_token
-from services.aws import generate_presigned_url
+from services.aws import generate_presigned_url, upload_media_to_s3
 from whatsapp.tasks import sync_chats
 from whatsapp_chat_viewer_backend.settings import (
     WHATSAPP_API_BASE_URL,
@@ -13,6 +13,9 @@ from whatsapp_chat_viewer_backend.settings import (
     WHATSAPP_MSG_SYNC_LIMIT
 )
 import requests
+import time
+import mimetypes
+import os
 from .models import (
     Conversation,
     Message,
@@ -778,6 +781,7 @@ def send_whatsapp_message(request):
     message_id = request.data.get('message_id', None)
     mentions = request.data.get('mentions', None)
     session_id = request.data.get('sessionID', None)
+    media_file = request.FILES.get('media_file', None)
 
     if not session_id:
         return Response({'message': 'sessionID is required'}, status=status.HTTP_400_BAD_REQUEST)
@@ -790,8 +794,45 @@ def send_whatsapp_message(request):
     except Session_Data.DoesNotExist:
         return Response({'message': 'No active session found'}, status=status.HTTP_404_NOT_FOUND)
 
+    # Handle media file if present
+    presigned_url = None
+    if media_file:
+        try:
+            # Read the file content
+            file_content = media_file.read()
+            
+            # Get the mimetype
+            mimetype = media_file.content_type or mimetypes.guess_type(media_file.name)[0] or 'application/octet-stream'
+            
+            # Determine file extension
+            ext = mimetypes.guess_extension(mimetype) or os.path.splitext(media_file.name)[1] or '.unknown'
+            
+            # Generate file name following the existing pattern
+            file_name = f"whatsapp_hub_media/{active_session.session_id}/{chat_id}-{int(time.time() * 1000)}{ext}"
+            
+            # Upload to S3
+            upload_media_to_s3(file_name, file_content, mimetype)
+            
+            # Generate presigned URL (expires in 6 minutes = 360 seconds)
+            presigned_url = generate_presigned_url(file_name, expiration=360)
+            
+            if not presigned_url:
+                return Response(
+                    {"success": "false", "error": "Failed to generate presigned URL for media file."},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+            
+            print(f"Media file uploaded to S3: {file_name}")
+            print(f"Presigned URL generated: {presigned_url}")
+            
+        except Exception as e:
+            return Response(
+                {"success": "false", "error": f"Failed to upload media file: {str(e)}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
     wg_client = WhatsappGatewayHelper()
-    response_obj = wg_client.send_message(active_session.session_id, chat_id, content, message_id, mentions)
+    response_obj = wg_client.send_message(active_session.session_id, chat_id, content, message_id, mentions, presigned_url)
 
     if response_obj is None:
         return Response(
