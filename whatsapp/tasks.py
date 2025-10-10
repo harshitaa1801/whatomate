@@ -26,6 +26,11 @@ def sync_chats(session_id, user_id):
         return
 
     chats_data = response.get("chats", [])
+
+    # Bulk create/update all conversations upfront from chats data
+    print(f"Creating conversations for {len(chats_data)} chats")
+    conversation_map = MessageParser.bulk_create_conversations_from_chats(session, chats_data)
+
     count = 0
     total_synced = 0
 
@@ -56,9 +61,8 @@ def sync_chats(session_id, user_id):
                         print(f"Error parsing message: {e}")
                         continue
 
-                # Bulk create conversations and messages
+                # Bulk save messages using pre-created conversations
                 if parsed_messages:
-                    conversation_map = MessageParser.bulk_create_conversations(session, parsed_messages)
                     MessageParser.bulk_save_parsed_messages(parsed_messages, conversation_map, dry_run=False)
                     total_synced += len(parsed_messages)
 

@@ -137,22 +137,24 @@ class MessageParser:
                 print(f"Message with msg_id {msg_id} will be inserted.")
 
     @classmethod
-    def bulk_create_conversations(cls, session, parsed_messages):
+    def bulk_create_conversations_from_chats(cls, session, chats_data):
         """
-        Bulk create conversations from parsed messages
+        Bulk create conversations from chats API response
         Returns a dict mapping conversation_id to Conversation object
         """
         try:
-            # Extract unique conversation data
+            # Extract conversation data from chats
             conversation_data = {}
-            for parsed_msg in parsed_messages:
-                group_id = parsed_msg.get('group_id')
-                if group_id and group_id not in conversation_data:
-                    conversation_data[group_id] = {
-                        'conversation_id': group_id,
+            for chat in chats_data:
+                chat_id = chat.get('id', {}).get('_serialized', None)
+                if chat_id and chat_id not in conversation_data:
+                    last_msg_timestamp = chat.get('lastMessage', {}).get('timestamp')
+                    conversation_data[chat_id] = {
+                        'conversation_id': chat_id,
                         'session': session,
-                        'is_group': group_id.endswith('@g.us'),
-                        'conversation_name': group_id,  # Will be updated if we have better data
+                        'is_group': chat.get('isGroup', False),
+                        'conversation_name': chat.get('name', chat_id),
+                        'last_message_at': datetime.fromtimestamp(last_msg_timestamp, tz=pytz.utc) if last_msg_timestamp else None,
                     }
 
             # Fetch existing conversations
@@ -178,6 +180,25 @@ class MessageParser:
                 )
                 print(f"Created {len(created)} new conversations")
 
+            # Update existing conversations with latest data
+            conversations_to_update = []
+            for conv_id, existing_conv in existing_conversations.items():
+                new_data = conversation_data[conv_id]
+                # Update name and last_message_at if changed
+                if (existing_conv.conversation_name != new_data['conversation_name'] or
+                    existing_conv.last_message_at != new_data['last_message_at']):
+                    existing_conv.conversation_name = new_data['conversation_name']
+                    existing_conv.last_message_at = new_data['last_message_at']
+                    existing_conv.updated_at = datetime.now(tz=pytz.utc)
+                    conversations_to_update.append(existing_conv)
+
+            if conversations_to_update:
+                Conversation.objects.bulk_update(
+                    conversations_to_update,
+                    ['conversation_name', 'last_message_at', 'updated_at']
+                )
+                print(f"Updated {len(conversations_to_update)} existing conversations")
+
             # Re-fetch to get complete mapping including newly created
             all_conversations = {
                 conv.conversation_id: conv
@@ -190,7 +211,7 @@ class MessageParser:
             return all_conversations
 
         except Exception as e:
-            print(f"Error in bulk_create_conversations: {e}")
+            print(f"Error in bulk_create_conversations_from_chats: {e}")
             # Return empty dict, messages will be saved without conversation reference
             return {}
 
