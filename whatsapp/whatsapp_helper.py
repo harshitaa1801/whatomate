@@ -5,7 +5,7 @@ from .models import Conversation, Message, Session_Data, Session_Status
 from datetime import datetime
 import pytz
 from .utils import format_mobile_number_return_with_plus
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 
 import mimetypes
 import base64
@@ -135,6 +135,129 @@ class MessageParser:
                     print(f"Message with msg_id {msg_id} already exists in the database.")
             else:
                 print(f"Message with msg_id {msg_id} will be inserted.")
+
+    @classmethod
+    def bulk_create_conversations(cls, session, parsed_messages):
+        """
+        Bulk create conversations from parsed messages
+        Returns a dict mapping conversation_id to Conversation object
+        """
+        try:
+            # Extract unique conversation data
+            conversation_data = {}
+            for parsed_msg in parsed_messages:
+                group_id = parsed_msg.get('group_id')
+                if group_id and group_id not in conversation_data:
+                    conversation_data[group_id] = {
+                        'conversation_id': group_id,
+                        'session': session,
+                        'is_group': group_id.endswith('@g.us'),
+                        'conversation_name': group_id,  # Will be updated if we have better data
+                    }
+
+            # Fetch existing conversations
+            existing_conversations = {
+                conv.conversation_id: conv
+                for conv in Conversation.objects.filter(
+                    session=session,
+                    conversation_id__in=conversation_data.keys()
+                )
+            }
+
+            # Create new conversations
+            conversations_to_create = [
+                Conversation(**data)
+                for conv_id, data in conversation_data.items()
+                if conv_id not in existing_conversations
+            ]
+
+            if conversations_to_create:
+                created = Conversation.objects.bulk_create(
+                    conversations_to_create,
+                    ignore_conflicts=True
+                )
+                print(f"Created {len(created)} new conversations")
+
+            # Re-fetch to get complete mapping including newly created
+            all_conversations = {
+                conv.conversation_id: conv
+                for conv in Conversation.objects.filter(
+                    session=session,
+                    conversation_id__in=conversation_data.keys()
+                )
+            }
+
+            return all_conversations
+
+        except Exception as e:
+            print(f"Error in bulk_create_conversations: {e}")
+            # Return empty dict, messages will be saved without conversation reference
+            return {}
+
+    @classmethod
+    def bulk_save_parsed_messages(cls, parsed_messages_list, conversation_map, dry_run=False, batch_size=100):
+        """
+        Bulk save messages with duplicate checking and batching for fault tolerance
+        """
+        if dry_run:
+            print(f"{len(parsed_messages_list)} messages will be inserted.")
+            return
+
+        try:
+            # Get existing message IDs to avoid duplicates
+            msg_ids = [msg.get('msg_id') for msg in parsed_messages_list if msg.get('msg_id')]
+            existing_msg_ids = set(
+                Message.objects.filter(msg_id__in=msg_ids).values_list('msg_id', flat=True)
+            )
+
+            # Prepare messages to create
+            messages_to_create = []
+            for parsed_data in parsed_messages_list:
+                msg_id = parsed_data.get('msg_id')
+                if not msg_id:
+                    continue
+
+                if msg_id in existing_msg_ids:
+                    continue
+
+                # Add conversation reference
+                group_id = parsed_data.get('group_id')
+                if group_id and group_id in conversation_map:
+                    parsed_data['conversation'] = conversation_map[group_id]
+
+                messages_to_create.append(Message(**parsed_data))
+
+            # Bulk create in batches for fault tolerance
+            if messages_to_create:
+                total_created = 0
+                for i in range(0, len(messages_to_create), batch_size):
+                    batch = messages_to_create[i:i + batch_size]
+                    try:
+                        with transaction.atomic():
+                            created = Message.objects.bulk_create(batch, ignore_conflicts=True)
+                            total_created += len(created)
+                            print(f"Batch {i//batch_size + 1}: Inserted {len(created)} messages")
+                    except Exception as e:
+                        print(f"Error in batch {i//batch_size + 1}: {e}")
+                        # Try individual inserts for failed batch
+                        for msg in batch:
+                            try:
+                                Message.objects.get_or_create(
+                                    msg_id=msg.msg_id,
+                                    defaults={field.name: getattr(msg, field.name)
+                                             for field in msg._meta.fields if field.name != 'id'}
+                                )
+                                total_created += 1
+                            except Exception as inner_e:
+                                print(f"Failed to save message {msg.msg_id}: {inner_e}")
+
+                print(f"Total: Bulk inserted {total_created} messages successfully.")
+            else:
+                print("No new messages to insert.")
+
+        except Exception as e:
+            print(f"Critical error in bulk_save_parsed_messages: {e}")
+            raise
 
     
     @staticmethod
