@@ -453,6 +453,9 @@ class getGroupsMsg(APIView):
             user_id = user.id
             data = request.data
             group_id = data.get("group_id")
+            if not group_id:
+                group_id = data.get('user_id')
+
             session_id = data.get("session_id")
             cursor = data.get("cursor")
             direction = data.get("direction", "prev")
