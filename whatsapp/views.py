@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 import uuid
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -116,15 +116,19 @@ class sessionStatus(APIView):
             if not user_number:
                 return False, Response({"success": "false", "error": "Phone number not found, please complete the WhatsApp setup by scanning the QR code."}, status=status.HTTP_404_NOT_FOUND)
 
-            is_already_exists = Session_Data.objects.filter(session_id=session_id, phone_number=user_number)
-            if is_already_exists:
-                is_already_exists.update(session_id=session_id,is_active=True, updated_at=timezone.now())
-                # Agents.add_agent(user_id,agent_name="Owner",agent_number=user_number,user_type="owner")
-            else:
-                Session_Data.objects.filter(
-                    user_id=user_id, session_id=session_id
-                ).update(is_active=True, updated_at=timezone.now(), phone_number=user_number)
-                # Agents.add_agent(user_id,agent_name="Owner",agent_number=user_number,user_type="owner")
+            session = Session_Data.objects.filter(session_id=session_id).first()
+            if session:
+                session.session_id=session_id
+                session.is_active=True
+                session.updated_at=timezone.now()
+                session.phone_number=user_number
+                session.save()
+
+                Session_Status.objects.create(
+                    session=session,
+                    status=response.get("state", '').lower(),
+                    created_at=timezone.now()
+                )
             return True, Response(response, status=response_obj.status_code)
         else:
             return False, Response(response, status=response_obj.status_code)
@@ -647,6 +651,8 @@ class webhook(APIView):
         
         if dataType in ['message_create', 'message_create_media', 'message', 'group_leave', 'group_join']:
             save_server_status(session_id, 'connected')
+        elif dataType in ['disconnected']:
+            save_server_status(session_id, dataType)
 
         return Response("ok")
 
@@ -860,3 +866,34 @@ class get_media(APIView):
         response = generate_presigned_url(file_name, expiration)
         return Response({'temp_url': response},status=status.HTTP_200_OK)
     
+
+@api_view(['GET'])
+def get_session_health(request):
+    session_id = request.query_params.get('sessionID', None)
+    if not session_id:
+        return Response({'message': 'sessionID is required'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        session = Session_Data.objects.get(session_id=session_id)
+        last_status = Session_Status.objects.filter(session=session).order_by('-timestamp').first()
+        if not last_status:
+            return Response({'message': 'No status found for this session'}, status=status.HTTP_404_NOT_FOUND)
+        
+        time_diff = timezone.now() - last_status.created_at
+        if time_diff > timedelta(minutes=10):
+            health_status = 'unhealthy'
+
+        else:
+            if last_status.status in ['connected']:
+                health_status = 'healthy'
+            else:
+                health_status = 'unhealthy'
+        
+        return Response({
+            'session_id': session_id,
+            'last_status': last_status.status,
+            'last_updated': last_status.created_at,
+            'health_status': health_status
+        }, status=status.HTTP_200_OK)
+    except Session_Data.DoesNotExist:
+        return Response({'message': 'Invalid session ID'}, status=status.HTTP_404_NOT_FOUND)
