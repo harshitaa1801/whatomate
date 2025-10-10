@@ -15,6 +15,7 @@ class Session_Data(models.Model):
     phone_number = models.CharField(null=True, default=None)
 
     is_active = models.BooleanField(default=False)
+    first_connected_at = models.DateTimeField(null=True, default=None)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(default=timezone.now)
 

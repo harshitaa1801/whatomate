@@ -123,6 +123,7 @@ class sessionStatus(APIView):
             if session:
                 session.session_id=session_id
                 session.is_active=True
+                session.first_connected_at=timezone.now()
                 session.updated_at=timezone.now()
                 session.phone_number=user_number
                 session.save()
@@ -263,7 +264,8 @@ class getSessionsList(APIView):
         try:
             user_id = get_user_id_from_token(request)
             session_list_data = Session_Data.objects.filter(
-                user_id=user_id
+                user_id=user_id,
+                first_connected_at__isnull=False
             ).values_list(
                 "id",
                 "user_id",
