@@ -105,6 +105,16 @@ class WhatsappGatewayHelper:
         endpoint = f"client/getChats/{session_id}/"
         return self._send_request(endpoint, 'GET', timeout=60)
 
+    def get_messages(self, session_id, chat_id):
+        payload = {
+            'chatId': f'{chat_id}',
+            'searchOptions': {
+                'limit': f'{settings.WHATSAPP_MSG_SYNC_LIMIT}',
+            },
+        }
+        endpoint = f"chat/fetchMessages/{session_id}"
+        return self._send_request(endpoint, 'POST', payload=payload, timeout=60)
+
     def restart_session(self, session_id):
         endpoint = f"session/restart/{session_id}/"
         return self._send_request(endpoint, 'GET', timeout=10)

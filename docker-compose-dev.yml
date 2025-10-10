@@ -68,6 +68,33 @@ services:
       - backend
 
 
+  redis:
+      image: "redis:alpine"
+      container_name: redis
+      ports:
+        - "6379:6379"
+      networks:
+        - whatshub
+      restart: always
+      volumes:
+        - ./dev-volume/redis:/data
+        - ./redis_configs/dev/redis.conf:/usr/local/etc/redis/redis.conf
+
+      command: redis-server /usr/local/etc/redis/redis.conf
+
+
+  celery:
+    build: .
+    command: celery -A whatsapp_chat_viewer_backend worker --loglevel=info
+    volumes:
+      - .:/app
+    depends_on:
+      - redis
+    env_file:
+      - .env
+    networks:
+      - whatshub
+    
 
 networks:
   whatshub:

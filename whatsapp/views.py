@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.views import APIView
 from chat_data.utils import get_user_id_from_token
+from whatsapp.tasks import sync_chats
 from whatsapp_chat_viewer_backend.settings import (
     WHATSAPP_API_BASE_URL,
     WHATSAPP_API_KEY,
@@ -382,20 +383,16 @@ class getOldChats(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        wg_client = WhatsappGatewayHelper()
-        response_obj = wg_client.get_chats(session_id=session_id)
-        if response_obj is None:
+        try:
+            sync_chats.delay(session_id, user_id=user.id)
+        except Exception as e:
+            print(f"Error in triggering sync task: {e}")
             return Response(
-                {"success": "false", "error": "Failed to fetch chats from Whatsapp Gateway."},
+                {"success": "false", "error": "Failed to trigger chat sync."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
         
-        response = response_obj.json()
-        
-        chats_data = response.get("chats", [])
-        parsed_data = MessageParser.parse_chats_data(chats_data)
-
-        return Response({"data": parsed_data}, status=status.HTTP_200_OK)
+        return Response({"message": "Messages are syncing in background"}, status=status.HTTP_200_OK)
 
 
 class getContacts(APIView):
