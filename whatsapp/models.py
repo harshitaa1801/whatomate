@@ -92,3 +92,16 @@ class Message(models.Model):
             models.Index(fields=['msg_id']),
             models.Index(fields=['session_id']),
         ]
+
+
+
+class Session_Status(models.Model):
+    STATUS_CHOICES = [
+        ('connected', 'Connected'),
+        ('disconnected', 'Disconnected'),
+    ]
+
+    session = models.ForeignKey(Session_Data, on_delete=models.CASCADE, db_column='session_id')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+

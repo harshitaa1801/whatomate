@@ -17,6 +17,7 @@ from .models import (
     Conversation,
     Message,
     Session_Data,
+    Session_Status,
     WhatsappContacts,
 )
 from users.models import Profile
@@ -31,7 +32,7 @@ from rest_framework.decorators import permission_classes, authentication_classes
 from rest_framework.permissions import IsAuthenticated
 
 from .utils import get_default_db_connection, get_user_number
-from .whatsapp_helper import MessageParser
+from .whatsapp_helper import MessageParser, save_server_status
 from .sql import get_group_msg_sql
 from ticket_service.agents import Agents
 from ticket_service.tickets import TicketService
@@ -644,6 +645,9 @@ class webhook(APIView):
             # else:
             #     print("not creating ticket, maybe business number or message_type is not chat.")
         
+        if dataType in ['message_create', 'message_create_media', 'message', 'group_leave', 'group_join']:
+            save_server_status(session_id, 'connected')
+
         return Response("ok")
 
 class syncOldMsgs(APIView):
@@ -850,7 +854,7 @@ class get_media(APIView):
             return Response({'message': 'Invalid session ID or session is not active.'}, status=status.HTTP_404_NOT_FOUND)
         
         file_content = file_name.split('/')
-        if file_content[1] != session.session_id:
+        if file_content[1] != str(session.session_id):
             return Response({'message': 'You are not authorized to access this file.'}, status=status.HTTP_403_FORBIDDEN)
 
         response = generate_presigned_url(file_name, expiration)

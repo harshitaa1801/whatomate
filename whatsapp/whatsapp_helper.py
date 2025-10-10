@@ -1,7 +1,7 @@
 import os
 import tempfile
 from services.aws import upload_media_to_s3
-from .models import Conversation, Message
+from .models import Conversation, Message, Session_Data, Session_Status
 from datetime import datetime
 import pytz
 from .utils import format_mobile_number_return_with_plus
@@ -232,3 +232,11 @@ def convert_ogg_to_mp3(file_content):
        print(f"Error during audio conversion: {e}")
        return False
    
+
+
+def save_server_status(session_id, status):
+
+    print("Saving server status : ", session_id)
+
+    session = Session_Data.objects.filter(session_id=session_id).first()
+    Session_Status.objects.create(session=session, status=status, created_at=datetime.now())
