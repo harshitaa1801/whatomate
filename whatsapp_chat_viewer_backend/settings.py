@@ -43,10 +43,8 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
-    'chat_data',
     'healthcheck',
     "whatsapp",
-    'ticket_service',
     'users',
 ]
 

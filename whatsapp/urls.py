@@ -23,7 +23,6 @@ urlpatterns = [
     path('get-media/',views.get_media.as_view(), name='getS3PresignedUrl'),
 
     path('getContacts/',views.getContacts.as_view(), name='getContacts'),
-    path('downloadMedia/',views.downloadMedia.as_view(), name='downloadMedia'),
     path('webhook/',views.webhook.as_view(), name='webhook'),
     
 ]

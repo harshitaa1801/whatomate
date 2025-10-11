@@ -4,7 +4,6 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.views import APIView
-from chat_data.utils import get_user_id_from_token
 from services.aws import generate_presigned_url, upload_media_to_s3
 from whatsapp.tasks import sync_chats
 from whatsapp_chat_viewer_backend.settings import (
@@ -37,9 +36,6 @@ from rest_framework.permissions import IsAuthenticated
 from .utils import get_default_db_connection, get_user_number
 from .whatsapp_helper import MessageParser, save_server_status
 from .sql import get_group_msg_sql
-from ticket_service.agents import Agents
-from ticket_service.tickets import TicketService
-from ticket_service.models import WhatsappAgents
 from .wa_gateway_utils import WhatsappGatewayHelper
 
 class startSession(APIView):
@@ -271,7 +267,8 @@ class getSessionsList(APIView):
 
     def post(self, request, *args, **kwargs):
         try:
-            user_id = get_user_id_from_token(request)
+            user = request.user
+            user_id = user.id
             session_list_data = Session_Data.objects.filter(
                 user_id=user_id,
                 first_connected_at__isnull=False
@@ -566,63 +563,6 @@ class getGroupsMsg(APIView):
         finally:
             if conn:
                 conn.close()
-
-
-class downloadMedia(APIView):
-    def post(self, request, *args, **kwargs):
-        try:
-            data = request.data
-            chat_id = data.get("chat_id")
-            message_id = data.get("message_id")
-            session_id = data.get("session_id")
-            user_id = get_user_id_from_token(request)
-            
-            if not chat_id or not message_id or not session_id:
-                return Response(
-                    {
-                        "success": "false",
-                        "error": "One or more required parameters are missing chat_id, message_id,session_id",
-                    },
-                    status=status.HTTP_412_PRECONDITION_FAILED,
-                )
-
-            is_valid, resp = sessionStatus.check_user_session_status(
-                user_id=user_id, session_id=session_id
-            )
-            
-            if is_valid:
-                wg_client = WhatsappGatewayHelper()
-                response = wg_client.download_media(
-                    session_id=session_id,
-                    chat_id=chat_id,
-                    message_id=message_id
-                )
-                
-                if not response:
-                    return Response(
-                        {"success": "false", "message": "Failed to download media from WhatsApp Gateway"},
-                        status=status.HTTP_500_INTERNAL_SERVER_ERROR
-                    )
-                
-                return Response(response.json(), status=response.status_code)
-            else:
-                return Response(
-                    {
-                        "success": "false",
-                        "message": "Given chat_id does not belong to any active session",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-        except ObjectDoesNotExist:
-            return Response(
-                {"success": "false", "message": "session_id is does not exists"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        except Exception as e:
-            return Response(
-                {"success": "false", "message": str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
 
 
 @permission_classes([AllowAny])
