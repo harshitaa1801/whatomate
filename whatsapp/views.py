@@ -977,7 +977,7 @@ class get_media(APIView):
             response = wg_client.download_media(
                 session_id=session_id,
                 chat_id=message.group_id,
-                message_id=message_id
+                message_id=message.msg_id
             )
             
             if not response or response.status_code != 200:
@@ -987,8 +987,8 @@ class get_media(APIView):
                 )
             
             response_data = response.json()
-            media_base64 = response_data.get('base64')
-            mimetype = response_data.get('mimetype', 'application/octet-stream')
+            media_base64 = response_data.get('messageMedia', {}).get('data')
+            mimetype = response_data.get('messageMedia', {}).get('mimetype', 'application/octet-stream')
             
             if not media_base64:
                 return Response({'message': 'No media data received from WhatsApp Gateway'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
