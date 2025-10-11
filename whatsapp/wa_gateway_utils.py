@@ -141,3 +141,13 @@ class WhatsappGatewayHelper:
             }
         
         return self._send_request(endpoint, 'POST', payload=data, timeout=10)
+
+    def download_media(self, session_id, chat_id, message_id):
+        """Download media from a WhatsApp message."""
+        endpoint = f"message/downloadMedia/{session_id}"
+        payload = {
+            "chatId": chat_id,
+            "messageId": message_id,
+        }
+        
+        return self._send_request(endpoint, 'POST', payload=payload, timeout=30)

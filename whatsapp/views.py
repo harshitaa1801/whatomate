@@ -561,16 +561,13 @@ class getGroupsMsg(APIView):
 
 class downloadMedia(APIView):
     def post(self, request, *args, **kwargs):
-        headers = {
-            "accept": "application/json",
-            "x-api-key": WHATSAPP_API_KEY,
-        }
         try:
             data = request.data
             chat_id = data.get("chat_id")
             message_id = data.get("message_id")
             session_id = data.get("session_id")
             user_id = get_user_id_from_token(request)
+            
             if not chat_id or not message_id or not session_id:
                 return Response(
                     {
@@ -583,16 +580,21 @@ class downloadMedia(APIView):
             is_valid, resp = sessionStatus.check_user_session_status(
                 user_id=user_id, session_id=session_id
             )
-            # print(resp)
+            
             if is_valid:
-                PATH = f"message/downloadMedia/{session_id}"
-                json_data = {
-                    "chatId": f"{chat_id}",
-                    "messageId": f"{message_id}",
-                }
-                response = requests.post(
-                    f"{WHATSAPP_API_BASE_URL}/{PATH}", headers=headers, json=json_data
+                wg_client = WhatsappGatewayHelper()
+                response = wg_client.download_media(
+                    session_id=session_id,
+                    chat_id=chat_id,
+                    message_id=message_id
                 )
+                
+                if not response:
+                    return Response(
+                        {"success": "false", "message": "Failed to download media from WhatsApp Gateway"},
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                    )
+                
                 return Response(response.json(), status=response.status_code)
             else:
                 return Response(
@@ -902,29 +904,127 @@ class get_media(APIView):
     def post(self, request, *args, **kwargs):
         """Generate a presigned URL to share an S3 object
 
-        :param file_name: string
+        :param message_id: string - ID of the message to fetch media for (NEW - PREFERRED)
+        :param file_name: string - S3 file path (DEPRECATED - for backward compatibility)
+        :param session_id: string - Session ID
         :param expiration: Time in seconds for the presigned URL to remain valid
         :return: Presigned URL as string. If error, returns None.
         """
-
-        # Generate a presigned URL for the S3 object
-        file_name = request.data.get('file_name')
+        import base64
+        
+        # Get parameters from request
+        message_id = request.data.get('message_id')
+        file_name = request.data.get('file_name')  # DEPRECATED: Remove after frontend migration
         session_id = request.data.get('session_id')
         expiration = request.data.get('expiration', 120)
 
-        if not file_name or not session_id:
-            return Response({'message': 'Missing parameters'}, status=status.HTTP_400_BAD_REQUEST)
+        if not session_id:
+            return Response({'message': 'Session id is required'}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Validate session
         session = Session_Data.objects.filter(session_id=session_id, user=request.user).first()
         if not session:
             return Response({'message': 'Invalid session ID or session is not active.'}, status=status.HTTP_404_NOT_FOUND)
         
-        file_content = file_name.split('/')
-        if file_content[1] != str(session.session_id):
-            return Response({'message': 'You are not authorized to access this file.'}, status=status.HTTP_403_FORBIDDEN)
+        # ============================================================================
+        # DEPRECATED: OLD FLOW - REMOVE THIS BLOCK AFTER FRONTEND MIGRATION
+        # This block supports the old file_name parameter for backward compatibility
+        # TODO: Remove this entire block once frontend is updated to use message_id
+        # ============================================================================
+        if file_name and not message_id:
+            # Legacy flow: Generate presigned URL directly from file_name
+            file_content = file_name.split('/')
+            if len(file_content) > 1 and file_content[1] != str(session.session_id):
+                return Response({'message': 'You are not authorized to access this file.'}, status=status.HTTP_403_FORBIDDEN)
 
-        response = generate_presigned_url(file_name, expiration)
-        return Response({'temp_url': response},status=status.HTTP_200_OK)
+            response = generate_presigned_url(file_name, expiration)
+            return Response({'temp_url': response}, status=status.HTTP_200_OK)
+        # ============================================================================
+        # END OF DEPRECATED BLOCK
+        # ============================================================================
+
+        # NEW FLOW: Using message_id (PREFERRED)
+        if not message_id:
+            return Response({'message': 'message_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Fetch message from database
+        try:
+            message = Message.objects.get(msg_id=message_id, session=session)
+        except Message.DoesNotExist:
+            return Response({'message': 'Message not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Check if message has media
+        if not message.has_media:
+            return Response({'message': 'Message does not contain media'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # If media_path exists, use existing flow
+        if message.media_path:
+            # Validate that the media belongs to this session
+            file_content = message.media_path.split('/')
+            if len(file_content) > 1 and file_content[1] != str(session.session_id):
+                return Response({'message': 'You are not authorized to access this file.'}, status=status.HTTP_403_FORBIDDEN)
+            
+            response = generate_presigned_url(message.media_path, expiration)
+            return Response({'temp_url': response}, status=status.HTTP_200_OK)
+        
+        # If media_path doesn't exist, download media from WhatsApp Gateway
+        if not message.media_base64:
+            return Response({'message': 'Media not available for this message'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Download media using WhatsApp Gateway API
+        try:
+            wg_client = WhatsappGatewayHelper()
+            response = wg_client.download_media(
+                session_id=session_id,
+                chat_id=message.group_id,
+                message_id=message_id
+            )
+            
+            if not response or response.status_code != 200:
+                return Response(
+                    {'message': 'Failed to download media from WhatsApp Gateway', 'error': response.text if response else 'No response from gateway'},
+                    status=response.status_code if response else status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
+            
+            response_data = response.json()
+            media_base64 = response_data.get('base64')
+            mimetype = response_data.get('mimetype', 'application/octet-stream')
+            
+            if not media_base64:
+                return Response({'message': 'No media data received from WhatsApp Gateway'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            
+            # Decode base64 and upload to S3
+            file_bytes = base64.b64decode(media_base64)
+            
+            # Determine file extension
+            ext = mimetypes.guess_extension(mimetype) or '.bin'
+            
+            # Generate file name
+            file_name = f"whatsapp_hub_media/{session.session_id}/{message.group_id}-{int(time.time() * 1000)}{ext}"
+            
+            # Upload to S3
+            upload_media_to_s3(file_name, file_bytes, mimetype)
+            
+            # Update message record with media_path
+            message.media_path = file_name
+            message.save(update_fields=['media_path'])
+            
+            # Generate presigned URL
+            presigned_url = generate_presigned_url(file_name, expiration)
+            
+            if not presigned_url:
+                return Response(
+                    {'message': 'Failed to generate presigned URL'},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
+            
+            return Response({'temp_url': presigned_url}, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            return Response(
+                {'message': 'Error downloading and uploading media', 'error': str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
     
 
 @api_view(['GET'])
