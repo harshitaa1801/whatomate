@@ -689,41 +689,6 @@ class webhook(APIView):
 
         return Response("ok")
 
-class syncOldMsgs(APIView):
-    def post(self, request, *args, **kwargs):
-        headers = {"accept": "application/json", "x-api-key": WHATSAPP_API_KEY}
-        user = request.user
-        data = request.data
-        chat_id = data.get("group_id")
-        session_id = data.get("session_id")
-        json_data = {
-            'chatId': f'{chat_id}',
-            'searchOptions': {
-                'limit': f'{WHATSAPP_MSG_SYNC_LIMIT}',
-            },
-        }
-        PATH = f"chat/fetchMessages/{session_id}"
-        response = requests.post(
-            f"{WHATSAPP_API_BASE_URL}/{PATH}", headers=headers, json=json_data
-        )
-        msg = json.loads(response.text)
-        is_success = msg["success"]
-        parsed_data_list = []
-        if is_success:
-            user_metadata = Session_Data.objects.get(session_id=session_id, phone_number__isnull=False)
-            id = user_metadata
-            for m in msg["messages"]:
-                parsed_data = MessageParser.parse_message_old_data(
-                    session_id=id, msg=m)
-                if parsed_data is not None:
-                    parsed_data_list.append((parsed_data))
-                    MessageParser.save_parsed_message_create_with_dup_check(parsed_data,dry_run=False)
-            print(f"Successfully synced {len(parsed_data_list)} messages for {session_id}, {chat_id}.")
-            return Response({"success":"true","message":f"Successfully synced {len(parsed_data_list)} messages"}, status=response.status_code)
-        else:
-            return Response(response.json(),status=response.status_code)
-
-
 
 class getChats(APIView):
     permission_classes = [IsAuthenticated]
@@ -1041,7 +1006,7 @@ def get_session_health(request):
     session_id = request.query_params.get('sessionID', None)
     if not session_id:
         return Response({'message': 'sessionID is required'}, status=status.HTTP_400_BAD_REQUEST)
-    
+
     try:
         session = Session_Data.objects.get(session_id=session_id)
         last_status = Session_Status.objects.filter(session=session).order_by('-created_at').first()
@@ -1062,10 +1027,106 @@ def get_session_health(request):
                 health_status = 'connected'
             else:
                 health_status = 'disconnected'
-        
+
         return Response({
             'session_id': session_id,
             'health_status': health_status
         }, status=status.HTTP_200_OK)
     except Session_Data.DoesNotExist:
         return Response({'message': 'Invalid session ID'}, status=status.HTTP_404_NOT_FOUND)
+
+
+class syncGroupMessages(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        data = request.data
+        session_id = data.get("session_id")
+        group_id = data.get("group_id")
+
+        if not session_id or not group_id:
+            return Response(
+                {"success": "false", "error": "session_id and group_id are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            session = Session_Data.objects.get(
+                user=user, session_id=session_id, is_active=True
+            )
+        except Session_Data.DoesNotExist:
+            return Response(
+                {"success": "false", "error": "Invalid session ID or session is not active."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            wg_client = WhatsappGatewayHelper()
+
+            # Fetch messages for the specified group
+            print(f"Fetching messages for group_id: {group_id}")
+            messages_response = wg_client.get_messages(session_id=session_id, chat_id=group_id)
+
+            if not messages_response:
+                return Response(
+                    {"success": "false", "error": "Failed to fetch messages from WhatsApp Gateway."},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+
+            messages_data = messages_response.json().get("messages", [])
+
+            # Create or update conversation for this group
+            conversation = Conversation.objects.update_or_create(
+                conversation_id=group_id,
+                session=session,
+                defaults={
+                    'is_group': group_id.endswith('@g.us'),
+                }
+            )[0]
+
+            conversation_map = {group_id: conversation}
+
+            # Parse and save messages
+            parsed_messages = []
+            for msg in messages_data:
+                try:
+                    parsed_data = MessageParser.parse_message_old_data(
+                        session=session, msg=msg
+                    )
+                    if parsed_data is not None:
+                        parsed_messages.append(parsed_data)
+                except Exception as e:
+                    print(f"Error parsing message: {e}")
+                    continue
+
+            # Bulk save messages
+            if parsed_messages:
+                MessageParser.bulk_save_parsed_messages(
+                    parsed_messages, conversation_map, dry_run=False
+                )
+
+                return Response(
+                    {
+                        "success": "true",
+                        "message": f"Successfully synced {len(parsed_messages)} messages for group {group_id}",
+                        "messages_count": len(parsed_messages)
+                    },
+                    status=status.HTTP_200_OK,
+                )
+            else:
+                return Response(
+                    {
+                        "success": "true",
+                        "message": "No new messages to sync.",
+                        "messages_count": 0
+                    },
+                    status=status.HTTP_200_OK,
+                )
+
+        except Exception as e:
+            print(f"Error in syncGroupMessages: {e}")
+            return Response(
+                {"success": "false", "error": "Internal server error"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )

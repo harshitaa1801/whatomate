@@ -16,6 +16,7 @@ urlpatterns = [
     path('getOldChats/',views.getOldChats.as_view(), name='getOldChats'),
     path('chats/list/',views.getChats.as_view(), name='getChats'),
     path('chat/messages/',views.getGroupsMsg.as_view(), name='getGroupsMsg'),
+    path('chat/messages/sync/',views.syncGroupMessages.as_view(), name='syncGroupMessages'),
 
     path('message/send/',views.send_whatsapp_message, name='sendMessage'),
     path('group/members/list/',views.get_group_members, name='get_group_members'),
@@ -24,6 +25,5 @@ urlpatterns = [
     path('getContacts/',views.getContacts.as_view(), name='getContacts'),
     path('downloadMedia/',views.downloadMedia.as_view(), name='downloadMedia'),
     path('webhook/',views.webhook.as_view(), name='webhook'),
-    path('syncOldMsgs/',views.syncOldMsgs.as_view(), name='syncOldMsgs')
     
 ]

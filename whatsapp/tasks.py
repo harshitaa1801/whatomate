@@ -36,8 +36,7 @@ def sync_chats(session_id, user_id):
 
     for chat in chats_data:
         print(chat.get('name'))
-        if count ==5:
-            break
+
         chat_id = chat.get('id', {}).get('_serialized', None)
         if chat_id:
             try:
@@ -47,7 +46,6 @@ def sync_chats(session_id, user_id):
                 time.sleep(1)  # To avoid hitting rate limits
 
                 print("Messages response:", messages_response)
-                print(messages_response.text)  # For demonstration purposes
 
                 # Collect all parsed messages for this chat
                 parsed_messages = []
