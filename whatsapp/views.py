@@ -49,6 +49,15 @@ class startSession(APIView):
         try:
             user = request.user
 
+            if Session_Data.objects.filter(user=user).count() >= 2:
+                return Response(
+                    {
+                        "success": "true",
+                        "sessionID": Session_Data.objects.filter(user=user).first().session_id,
+                    },
+                    status=status.HTTP_200_OK,
+                )
+
             session_uuid = uuid.uuid4()
 
             while True:
