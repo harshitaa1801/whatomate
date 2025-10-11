@@ -1042,7 +1042,7 @@ class syncGroupMessages(APIView):
     def post(self, request, *args, **kwargs):
         user = request.user
         data = request.data
-        session_id = data.get("session_id")
+        session_id = data.get("sessionID")
         group_id = data.get("group_id")
 
         if not session_id or not group_id:
