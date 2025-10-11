@@ -949,7 +949,7 @@ class get_media(APIView):
         
         # Fetch message from database
         try:
-            message = Message.objects.get(msg_id=message_id, session=session)
+            message = Message.objects.get(id=message_id, session=session)
         except Message.DoesNotExist:
             return Response({'message': 'Message not found'}, status=status.HTTP_404_NOT_FOUND)
         
