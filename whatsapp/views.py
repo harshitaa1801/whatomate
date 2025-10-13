@@ -200,6 +200,14 @@ class restartSession(APIView):
                 
                 return Response(response, status=200)
             else:
+                if response.get("message") == "session_not_found":
+                    wg_client.start_session(session_id=session_id)
+                    response.update({"sessionID": session_id})
+                else:
+                    wg_client.terminate_session(session_id=session_id)
+                    wg_client.start_session(session_id=session_id)
+                    response.update({"sessionID": session_id})
+
                 return Response(response, status=500)
         except ObjectDoesNotExist:
             return Response(
