@@ -44,8 +44,13 @@ class startSession(APIView):
     def post(self, request, *args, **kwargs):
         try:
             user = request.user
+            wg_client = WhatsappGatewayHelper()
 
-            if Session_Data.objects.filter(user=user).count() >= 2:
+            if Session_Data.objects.filter(user=user).count() >= 5:
+                last_session = Session_Data.objects.filter(user=user).order_by('created_at').first()
+                last_session_status = wg_client.check_status(session_id=last_session.session_id)
+                if last_session_status and last_session_status.json().get('message') == 'session_not_found':
+                        wg_client.start_session(session_id=last_session.session_id)
                 return Response(
                     {
                         "success": "true",
