@@ -5,3 +5,7 @@
 /staticfiles/
 
 data
+
+__pyc*
+
+dev-volume/
