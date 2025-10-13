@@ -1,30 +1,57 @@
 from celery import shared_task
 import time
+from django.utils import timezone
 
-from whatsapp.models import Session_Data
+from whatsapp.models import Session_Data, SyncTask
 from whatsapp.wa_gateway_utils import WhatsappGatewayHelper
 from whatsapp.whatsapp_helper import MessageParser
 
 
-@shared_task
-def sync_chats(session_id, user_id):
+@shared_task(bind=True)
+def sync_chats(self, session_id, user_id):
     wg_client = WhatsappGatewayHelper()
+    sync_task = None
+
+    # Get the SyncTask record using the Celery task ID
+    try:
+        sync_task = SyncTask.objects.get(task_id=self.request.id)
+        sync_task.status = SyncTask.Status.IN_PROGRESS
+        sync_task.save()
+    except SyncTask.DoesNotExist:
+        print(f"Warning: SyncTask not found for task_id {self.request.id}")
 
     try:
         response_obj = wg_client.get_chats(session_id=session_id)
         response = response_obj.json()
     except Exception as e:
-        print(f"Error fetching chats for session {session_id}: {e}")
+        error_message = f"Error fetching chats for session {session_id}: {e}"
+        print(error_message)
+        if sync_task:
+            sync_task.status = SyncTask.Status.FAILED
+            sync_task.error_message = error_message
+            sync_task.completed_at = timezone.now()
+            sync_task.save()
         return
 
     try:
         session = Session_Data.objects.get(user_id=user_id, session_id=session_id, is_active=True)
         print(f"Session found: {session}")
     except Session_Data.DoesNotExist:
-        print(f"Session {session_id} does not exist or is inactive.")
+        error_message = f"Session {session_id} does not exist or is inactive."
+        print(error_message)
+        if sync_task:
+            sync_task.status = SyncTask.Status.FAILED
+            sync_task.error_message = error_message
+            sync_task.completed_at = timezone.now()
+            sync_task.save()
         return
 
     chats_data = response.get("chats", [])
+
+    # Update total_chats count
+    if sync_task:
+        sync_task.total_chats = len(chats_data)
+        sync_task.save()
 
     # Bulk create/update all conversations upfront from chats data
     print(f"Creating conversations for {len(chats_data)} chats")
@@ -68,5 +95,17 @@ def sync_chats(session_id, user_id):
 
         count += 1
 
+        # Update synced_chats progress
+        if sync_task:
+            sync_task.synced_chats = count
+            sync_task.save()
+
     print(f"Sync completed: Processed {count} chats, synced {total_synced} messages")
+
+    # Mark task as completed
+    if sync_task:
+        sync_task.status = SyncTask.Status.COMPLETED
+        sync_task.completed_at = timezone.now()
+        sync_task.save()
+
     return 

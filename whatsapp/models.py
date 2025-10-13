@@ -106,3 +106,40 @@ class Session_Status(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES)
     created_at = models.DateTimeField(auto_now_add=True)
 
+
+class SyncTask(models.Model):
+    class Status:
+        PENDING = 'PENDING'
+        IN_PROGRESS = 'IN_PROGRESS'
+        COMPLETED = 'COMPLETED'
+        FAILED = 'FAILED'
+
+        CHOICES = [
+            (PENDING, 'Pending'),
+            (IN_PROGRESS, 'In Progress'),
+            (COMPLETED, 'Completed'),
+            (FAILED, 'Failed'),
+        ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, db_column='user_id')
+    session = models.ForeignKey(Session_Data, on_delete=models.CASCADE, db_column='session_id')
+    task_id = models.CharField(max_length=255, unique=True)
+    status = models.CharField(max_length=20, choices=Status.CHOICES, default=Status.PENDING)
+    initiated_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    error_message = models.TextField(null=True, blank=True)
+    total_chats = models.IntegerField(null=True, blank=True)
+    synced_chats = models.IntegerField(default=0)
+
+    def __str__(self):
+        return f'{self.user} - {self.session.session_id} - {self.status}'
+
+    class Meta:
+        verbose_name_plural = "Sync Tasks"
+        indexes = [
+            models.Index(fields=['user']),
+            models.Index(fields=['session']),
+            models.Index(fields=['task_id']),
+            models.Index(fields=['status']),
+        ]
+

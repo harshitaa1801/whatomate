@@ -14,6 +14,7 @@ urlpatterns = [
     path('session/health/',views.get_session_health, name='get_session_health'),
     
     path('getOldChats/',views.getOldChats.as_view(), name='getOldChats'),
+    path('sync/status/',views.getSyncStatus.as_view(), name='getSyncStatus'),
     path('chats/list/',views.getChats.as_view(), name='getChats'),
     path('chat/messages/',views.getGroupsMsg.as_view(), name='getGroupsMsg'),
     path('chat/messages/sync/',views.syncGroupMessages.as_view(), name='syncGroupMessages'),

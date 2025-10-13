@@ -422,7 +422,7 @@ class getOldChats(APIView):
         session_id = request.data.get("sessionID")
 
         try:
-            Session_Data.objects.get(user=user, session_id=session_id, is_active=True)
+            session = Session_Data.objects.get(user=user, session_id=session_id, is_active=True)
         except Session_Data.DoesNotExist:
             return Response(
                 {"success": "false", "error": "Invalid session ID or session is not active."},
@@ -430,15 +430,88 @@ class getOldChats(APIView):
             )
 
         try:
-            sync_chats.delay(session_id, user_id=user.id)
+            task = sync_chats.delay(session_id, user_id=user.id)
+
+            # Create SyncTask record
+            from .models import SyncTask
+            sync_task = SyncTask.objects.create(
+                user=user,
+                session=session,
+                task_id=task.id,
+                status=SyncTask.Status.IN_PROGRESS
+            )
+
+            return Response({
+                "message": "Messages are syncing in background",
+                "sync_task_id": sync_task.id,
+                "task_id": task.id
+            }, status=status.HTTP_200_OK)
+
         except Exception as e:
             print(f"Error in triggering sync task: {e}")
             return Response(
                 {"success": "false", "error": "Failed to trigger chat sync."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-        
-        return Response({"message": "Messages are syncing in background"}, status=status.HTTP_200_OK)
+
+
+class getSyncStatus(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        user = request.user
+        sync_task_id = request.query_params.get("sync_task_id")
+        session_id = request.query_params.get("session_id")
+
+        from .models import SyncTask
+
+        try:
+            if sync_task_id:
+                sync_task = SyncTask.objects.get(id=sync_task_id, user=user)
+            elif session_id:
+                # Get the latest sync task for this session
+                sync_task = SyncTask.objects.filter(
+                    session__session_id=session_id,
+                    user=user
+                ).order_by('-initiated_at').first()
+
+                if not sync_task:
+                    return Response(
+                        {"success": False, "error": "No sync task found for this session."},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
+            else:
+                return Response(
+                    {"success": False, "error": "Either sync_task_id or session_id is required."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            response_data = {
+                "success": True,
+                "sync_task_id": sync_task.id,
+                "status": sync_task.status,
+                "initiated_at": sync_task.initiated_at,
+                "completed_at": sync_task.completed_at,
+                "error_message": sync_task.error_message,
+                "progress": {
+                    "total": sync_task.total_chats,
+                    "synced": sync_task.synced_chats
+                }
+            }
+
+            return Response(response_data, status=status.HTTP_200_OK)
+
+        except SyncTask.DoesNotExist:
+            return Response(
+                {"success": False, "error": "Sync task not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as e:
+            print(f"Error fetching sync status: {e}")
+            return Response(
+                {"success": False, "error": "Failed to fetch sync status."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
 
 class getContacts(APIView):
