@@ -815,87 +815,110 @@ def send_whatsapp_message(request):
         try:
             # Read the file content
             file_content = media_file.read()
-            
+
             # Get the mimetype
             mimetype = media_file.content_type or mimetypes.guess_type(media_file.name)[0] or 'application/octet-stream'
-            
+
             # Determine file extension
             ext = mimetypes.guess_extension(mimetype) or os.path.splitext(media_file.name)[1] or '.unknown'
-            
+
             # Generate file name following the existing pattern
             file_name = f"whatsapp_hub_media/{active_session.session_id}/{chat_id}-{int(time.time() * 1000)}{ext}"
-            
+
             # Upload to S3
             upload_media_to_s3(file_name, file_content, mimetype)
-            
+
             # Generate presigned URL (expires in 6 minutes = 360 seconds)
             presigned_url = generate_presigned_url(file_name, expiration=360)
-            
+
             if not presigned_url:
                 return Response(
                     {"success": "false", "error": "Failed to generate presigned URL for media file."},
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 )
-            
+
             print(f"Media file uploaded to S3: {file_name}")
             print(f"Presigned URL generated: {presigned_url}")
-            
+
         except Exception as e:
             return Response(
                 {"success": "false", "error": f"Failed to upload media file: {str(e)}"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
+    # Create conversation and message BEFORE sending to WhatsApp Gateway
+    try:
+        # Get or create conversation
+        conversation, created = Conversation.objects.get_or_create(
+            session=active_session,
+            conversation_id=chat_id,
+            defaults={
+                'conversation_name': chat_id,
+                'is_group': chat_id.endswith('@g.us')
+            }
+        )
+
+        # Generate temporary message ID (will be replaced with actual ID from WhatsApp)
+        temp_msg_id = f"temp_{active_session.session_id}_{int(time.time() * 1000000)}"
+
+        # Create message with PENDING status
+        pending_message = Message.objects.create(
+            msg_id=temp_msg_id,
+            from_user=active_session.phone_number or '',
+            to_user=chat_id,
+            body=content or '',
+            message_type='chat',
+            timestamp=timezone.now(),
+            has_media=bool(media_file),
+            media_path=presigned_url if media_file else None,
+            from_me=True,
+            session=active_session,
+            group_id=chat_id,
+            conversation=conversation,
+            status=Message.Status.PENDING
+        )
+
+    except Exception as e:
+        print(f"Error creating message in database: {e}")
+        return Response(
+            {"success": "false", "error": "Failed to create message record."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    # Now send message to WhatsApp Gateway
     wg_client = WhatsappGatewayHelper()
     response_obj = wg_client.send_message(active_session.session_id, chat_id, content, message_id, mentions, presigned_url)
 
     if response_obj is None:
+        # Update message status to FAILED
+        pending_message.status = Message.Status.FAILED
+        pending_message.save()
         return Response(
             {"success": "false", "error": "Failed to send message from Whatsapp Gateway."},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
     if response_obj.status_code == 200:
-        # Save message to database with PENDING status
+        # Update message with actual WhatsApp message ID and status
         try:
             response_data = response_obj.json()
-            msg_id = response_data.get('id', None)
+            actual_msg_id = response_data.get('message', {}).get('_data', {}).get('id', {}).get('_serialized', None)
+            print("message id from whatsapp gateway:", actual_msg_id)
 
-            if msg_id:
-                # Get or create conversation
-                try:
-                    conversation = Conversation.objects.get(session=active_session, conversation_id=chat_id)
-                except Conversation.DoesNotExist:
-                    conversation = Conversation.objects.create(
-                        session=active_session,
-                        conversation_id=chat_id,
-                        conversation_name=chat_id,
-                        is_group=chat_id.endswith('@g.us')
-                    )
-
-                # Create message with PENDING status
-                Message.objects.create(
-                    msg_id=msg_id,
-                    from_user=active_session.phone_number or '',
-                    to_user=chat_id,
-                    body=content or '',
-                    message_type='chat',
-                    timestamp=timezone.now(),
-                    has_media=bool(media_file),
-                    media_path=presigned_url if media_file else None,
-                    from_me=True,
-                    session=active_session,
-                    group_id=chat_id,
-                    conversation=conversation,
-                    status=Message.Status.PENDING
-                )
+            if actual_msg_id:
+                pending_message.msg_id = actual_msg_id
+                pending_message.status = Message.Status.SENT
+                pending_message.save()
 
         except Exception as e:
-            print(f"Error saving message to database: {e}")
-            # Still return success since message was sent
+            print(f"Error updating message in database: {e}")
+            # Message is in DB with PENDING status, will be updated when webhook receives it
 
         return Response({'message': 'success'}, status=status.HTTP_200_OK)
     else:
+        # Update message status to FAILED
+        pending_message.status = Message.Status.FAILED
+        pending_message.save()
         error_message = f"Error sending message: {response_obj.text}"
         return Response({'message': error_message, 'status_code': response_obj.status_code},
                         status=status.HTTP_400_BAD_REQUEST)
