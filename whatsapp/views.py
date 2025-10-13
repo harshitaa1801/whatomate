@@ -881,7 +881,7 @@ class get_media(APIView):
                 return Response({'message': 'You are not authorized to access this file.'}, status=status.HTTP_403_FORBIDDEN)
             
             presigned_url = generate_presigned_url(message.media_path, expiration)
-            response = Response({'temp_url': response}, status=status.HTTP_200_OK)
+            response = Response({'temp_url': presigned_url}, status=status.HTTP_200_OK)
             response['Content-Disposition'] = f'attachment; filename="{os.path.basename(message.media_path)}"'
 
             return response
