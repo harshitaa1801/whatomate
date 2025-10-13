@@ -529,7 +529,6 @@ class getGroupsMsg(APIView):
                 direction=direction,
                 limit=limit
             )
-            print(sql)
 
             cur.execute(sql)
             msg = cur.fetchall()
@@ -596,7 +595,6 @@ class webhook(APIView):
             if not parsed_data:
                 print("No parsable data found in message, skipping.")
                 return Response("ok")
-            print("parsed_data:", parsed_data)
             groups_to_exclude = ["status@broadcast"]
             # Check if parsed_data.get("group_id") is in the list
             for name in groups_to_exclude:
@@ -799,7 +797,6 @@ def get_group_members(request):
 
         group_data = response.json()
         print(group_id)
-        print(group_data)
         if 'chat' in group_data and 'groupMetadata' in group_data['chat']:
 
             participants_data = group_data['chat']['groupMetadata']['participants']

@@ -12,7 +12,6 @@ def sync_chats(session_id, user_id):
 
     try:
         response_obj = wg_client.get_chats(session_id=session_id)
-        print("Response from get_chats:", response_obj)
         response = response_obj.json()
     except Exception as e:
         print(f"Error fetching chats for session {session_id}: {e}")
@@ -44,8 +43,6 @@ def sync_chats(session_id, user_id):
                 messages_response = wg_client.get_messages(session_id=session_id, chat_id=chat_id)
                 # Process messages_response as needed
                 time.sleep(1)  # To avoid hitting rate limits
-
-                print("Messages response:", messages_response)
 
                 # Collect all parsed messages for this chat
                 parsed_messages = []
