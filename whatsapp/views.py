@@ -704,9 +704,11 @@ def send_whatsapp_message(request):
     if not session_id:
         return Response({'message': 'sessionID is required'}, status=status.HTTP_400_BAD_REQUEST)
 
-    if not content or not chat_id:
-        return Response({'message': 'Missing parameters'}, status=status.HTTP_400_BAD_REQUEST)
+    if not chat_id:
+        return Response({'message': 'Missing Chat id is required'}, status=status.HTTP_400_BAD_REQUEST)
 
+    if not content and not media_file:
+        return Response({'message': 'Either content or media_file is required'}, status=status.HTTP_400_BAD_REQUEST)
     try:
         active_session = Session_Data.objects.get(session_id=session_id)
     except Session_Data.DoesNotExist:
@@ -830,7 +832,7 @@ class get_media(APIView):
         message_id = request.data.get('message_id')
         file_name = request.data.get('file_name')  # DEPRECATED: Remove after frontend migration
         session_id = request.data.get('session_id')
-        expiration = request.data.get('expiration', 120)
+        expiration = request.data.get('expiration', 900)
 
         if not session_id:
             return Response({'message': 'Session id is required'}, status=status.HTTP_400_BAD_REQUEST)
@@ -878,8 +880,11 @@ class get_media(APIView):
             if len(file_content) > 1 and file_content[1] != str(session.session_id):
                 return Response({'message': 'You are not authorized to access this file.'}, status=status.HTTP_403_FORBIDDEN)
             
-            response = generate_presigned_url(message.media_path, expiration)
-            return Response({'temp_url': response}, status=status.HTTP_200_OK)
+            presigned_url = generate_presigned_url(message.media_path, expiration)
+            response = Response({'temp_url': response}, status=status.HTTP_200_OK)
+            response['Content-Disposition'] = f'attachment; filename="{os.path.basename(message.media_path)}"'
+
+            return response
         
         # If media_path doesn't exist, download media from WhatsApp Gateway
         if not message.media_base64:
@@ -932,7 +937,9 @@ class get_media(APIView):
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR
                 )
             
-            return Response({'temp_url': presigned_url}, status=status.HTTP_200_OK)
+            response = Response({'temp_url': response}, status=status.HTTP_200_OK)
+            response['Content-Disposition'] = f'attachment; filename="{os.path.basename(message.media_path)}"'
+            return response
             
         except Exception as e:
             return Response(
