@@ -215,7 +215,7 @@ class restartSession(APIView):
                     wg_client.start_session(session_id=session_id)
                     response.update({"sessionID": session_id})
 
-                return Response(response, status=500)
+                return Response(response, status=200)
         except ObjectDoesNotExist:
             return Response(
                 {"success": "false", "error": "Session ID does not exist."},
