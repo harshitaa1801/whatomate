@@ -644,7 +644,7 @@ class getChats(APIView):
             session_id = data.get("sessionID")
 
             try:
-                Session_Data.objects.get(user=user, session_id=session_id, is_active=True)
+                Session_Data.objects.get(user=user, session_id=session_id)
             except Session_Data.DoesNotExist:
                 return Response(
                     {"success": "false", "error": "Invalid session ID or session is not active."},
