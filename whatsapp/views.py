@@ -196,6 +196,7 @@ class restartSession(APIView):
                 Session_Data.objects.filter(
                     user=user, session_id=session_id
                 ).update(is_active=False, updated_at=timezone.now())
+                response.update({"sessionID": session_id})
                 
                 return Response(response, status=200)
             else:
