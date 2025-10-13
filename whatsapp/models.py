@@ -58,6 +58,19 @@ class Conversation(models.Model):
         unique_together = ('session', 'conversation_id')
 
 class Message(models.Model):
+    class Status:
+        PENDING = 'PENDING'
+        SENT = 'SENT'
+        SYNCED = 'SYNCED'
+        FAILED = 'FAILED'
+
+        CHOICES = [
+            (PENDING, 'Pending'),
+            (SENT, 'Sent'),
+            (SYNCED, 'Synced'),
+            (FAILED, 'Failed'),
+        ]
+
     id = models.AutoField(primary_key=True)
     msg_id = models.CharField(max_length=255)
     from_user = models.CharField(max_length=255)
@@ -77,6 +90,7 @@ class Message(models.Model):
     quoted_participant = models.CharField(max_length=255, null=True)
     vcards = models.JSONField(default=list)
     is_gif = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=Status.CHOICES, default=Status.SYNCED)
     created_at = models.DateTimeField(auto_now_add=True)
     session = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True)
     group_id = models.CharField(max_length=255)
@@ -84,7 +98,7 @@ class Message(models.Model):
 
     def __str__(self):
         return self.msg_id
-    
+
     class Meta:
         verbose_name_plural = "Whatsapp Groups Messages"
         indexes = [
@@ -92,6 +106,7 @@ class Message(models.Model):
             models.Index(fields=['quoted_participant']),
             models.Index(fields=['msg_id']),
             models.Index(fields=['session_id']),
+            models.Index(fields=['status']),
         ]
 
 

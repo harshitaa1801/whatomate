@@ -643,8 +643,9 @@ class getGroupsMsg(APIView):
                     "quoted_participant_name": quoted_participant_name,
                     "vcards": vcards,
                     "is_gif": is_gif,
+                    "status": msg_status,
                 }
-                for id, msg_id, from_user, to_user, author, author_name, body, message_type, timestamp, has_media, media_base64, media_path, from_me, has_quoted_msg, quoted_msg_id, quoted_msg, quoted_participant, quoted_participant_name, vcards, is_gif in messages
+                for id, msg_id, from_user, to_user, author, author_name, body, message_type, timestamp, has_media, media_base64, media_path, from_me, has_quoted_msg, quoted_msg_id, quoted_msg, quoted_participant, quoted_participant_name, vcards, is_gif, msg_status in messages
             ]
             return Response({"data": messages_list}, status=status.HTTP_200_OK)
         except Exception as e:
@@ -853,6 +854,44 @@ def send_whatsapp_message(request):
         )
 
     if response_obj.status_code == 200:
+        # Save message to database with PENDING status
+        try:
+            response_data = response_obj.json()
+            msg_id = response_data.get('id', None)
+
+            if msg_id:
+                # Get or create conversation
+                try:
+                    conversation = Conversation.objects.get(session=active_session, conversation_id=chat_id)
+                except Conversation.DoesNotExist:
+                    conversation = Conversation.objects.create(
+                        session=active_session,
+                        conversation_id=chat_id,
+                        conversation_name=chat_id,
+                        is_group=chat_id.endswith('@g.us')
+                    )
+
+                # Create message with PENDING status
+                Message.objects.create(
+                    msg_id=msg_id,
+                    from_user=active_session.phone_number or '',
+                    to_user=chat_id,
+                    body=content or '',
+                    message_type='chat',
+                    timestamp=timezone.now(),
+                    has_media=bool(media_file),
+                    media_path=presigned_url if media_file else None,
+                    from_me=True,
+                    session=active_session,
+                    group_id=chat_id,
+                    conversation=conversation,
+                    status=Message.Status.PENDING
+                )
+
+        except Exception as e:
+            print(f"Error saving message to database: {e}")
+            # Still return success since message was sent
+
         return Response({'message': 'success'}, status=status.HTTP_200_OK)
     else:
         error_message = f"Error sending message: {response_obj.text}"

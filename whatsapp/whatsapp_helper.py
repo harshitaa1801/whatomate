@@ -107,18 +107,38 @@ class MessageParser:
                     'conversation_name': parsed_data.get('group_name'),
                     'is_group': parsed_data['group_id'].endswith('@g.us'),
                     'last_message_at': parsed_data.get('timestamp')
-                }            
+                }
             )
 
             print(f"Conversation: {conv[0]}")
 
             parsed_data['conversation'] = conv[0]
             print("Creating message record...")
-            
+
             try:
                 del parsed_data['group_name']
+
+                # Check if message already exists
+                msg_id = parsed_data.get('msg_id')
+                existing_message = Message.objects.filter(msg_id=msg_id).first()
+
+                if existing_message:
+                    if existing_message.status == Message.Status.SYNCED:
+                        print(f"Message with msg_id {msg_id} already exists with SYNCED status, skipping.")
+                        return
+                    elif existing_message.status == Message.Status.PENDING:
+                        # Update PENDING message to SYNCED
+                        for key, value in parsed_data.items():
+                            setattr(existing_message, key, value)
+                        existing_message.status = Message.Status.SYNCED
+                        existing_message.save()
+                        print(f"Message updated from PENDING to SYNCED: {existing_message}")
+                        return
+
+                # Create new message with SYNCED status
+                parsed_data['status'] = Message.Status.SYNCED
                 message = Message.objects.create(**parsed_data)
-                print(f"Message created: {message}")
+                print(f"Message created with SYNCED status: {message}")
             except IntegrityError as e:
                 print(f"IntegrityError: {e}")
             except Exception as e:
@@ -228,20 +248,18 @@ class MessageParser:
             return
 
         try:
-            # Get existing message IDs to avoid duplicates
+            # Get existing message IDs and their statuses
             msg_ids = [msg.get('msg_id') for msg in parsed_messages_list if msg.get('msg_id')]
-            existing_msg_ids = set(
-                Message.objects.filter(msg_id__in=msg_ids).values_list('msg_id', flat=True)
-            )
+            existing_messages = Message.objects.filter(msg_id__in=msg_ids).values('msg_id', 'status')
+            existing_msg_map = {msg['msg_id']: msg['status'] for msg in existing_messages}
 
-            # Prepare messages to create
+            # Prepare messages to create and update
             messages_to_create = []
+            messages_to_update = []
+
             for parsed_data in parsed_messages_list:
                 msg_id = parsed_data.get('msg_id')
                 if not msg_id:
-                    continue
-
-                if msg_id in existing_msg_ids:
                     continue
 
                 # Add conversation reference
@@ -249,7 +267,24 @@ class MessageParser:
                 if group_id and group_id in conversation_map:
                     parsed_data['conversation'] = conversation_map[group_id]
 
-                messages_to_create.append(Message(**parsed_data))
+                # Check if message exists and handle based on status
+                if msg_id in existing_msg_map:
+                    existing_status = existing_msg_map[msg_id]
+                    if existing_status == Message.Status.SYNCED:
+                        # Skip if already synced
+                        continue
+                    elif existing_status == Message.Status.PENDING:
+                        # Queue for update from PENDING to SYNCED
+                        messages_to_update.append(msg_id)
+                else:
+                    # New message, set status to SYNCED
+                    parsed_data['status'] = Message.Status.SYNCED
+                    messages_to_create.append(Message(**parsed_data))
+
+            # Update PENDING messages to SYNCED
+            if messages_to_update:
+                updated_count = Message.objects.filter(msg_id__in=messages_to_update).update(status=Message.Status.SYNCED)
+                print(f"Updated {updated_count} messages from PENDING to SYNCED")
 
             # Bulk create in batches for fault tolerance
             if messages_to_create:

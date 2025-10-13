@@ -49,10 +49,11 @@ def get_group_msg_sql(group_id, session_id, user_id, cursor=None, direction="pre
             wp.author as quoted_participant,
             wp.author_name AS quoted_participant_name,
             waw.vcards,
-            waw.is_gif
-        FROM 
+            waw.is_gif,
+            waw.status
+        FROM
             whatsapp_message AS waw
-        LEFT JOIN 
+        LEFT JOIN
             whatsapp_message AS wp
             ON waw.quoted_msg_id = wp.msg_id
         WHERE
