@@ -846,7 +846,7 @@ def send_whatsapp_message(request):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-    # Create conversation and message BEFORE sending to WhatsApp Gateway
+    # Create conversation and message BEFORE queueing
     try:
         # Get or create conversation
         conversation, created = Conversation.objects.get_or_create(
@@ -870,7 +870,7 @@ def send_whatsapp_message(request):
             message_type='chat',
             timestamp=timezone.now(),
             has_media=bool(media_file),
-            media_path=presigned_url if media_file else None,
+            media_path=file_name if media_file else None,
             from_me=True,
             session=active_session,
             group_id=chat_id,
@@ -885,43 +885,24 @@ def send_whatsapp_message(request):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
-    # Now send message to WhatsApp Gateway
-    wg_client = WhatsappGatewayHelper()
-    response_obj = wg_client.send_message(active_session.session_id, chat_id, content, message_id, mentions, presigned_url)
+    # Queue the message for sending
+    from whatsapp.tasks import send_message_task
 
-    if response_obj is None:
-        # Update message status to FAILED
-        pending_message.status = Message.Status.FAILED
-        pending_message.save()
-        return Response(
-            {"success": "false", "error": "Failed to send message from Whatsapp Gateway."},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
+    task = send_message_task.delay(
+        message_id=pending_message.id,
+        session_id=str(session_id),
+        chat_id=chat_id,
+        content=content,
+        media_path=presigned_url,
+        reply_to=message_id,
+        mentions=mentions
+    )
 
-    if response_obj.status_code == 200:
-        # Update message with actual WhatsApp message ID and status
-        try:
-            response_data = response_obj.json()
-            actual_msg_id = response_data.get('message', {}).get('_data', {}).get('id', {}).get('_serialized', None)
-            print("message id from whatsapp gateway:", actual_msg_id)
-
-            if actual_msg_id:
-                pending_message.msg_id = actual_msg_id
-                pending_message.status = Message.Status.SENT
-                pending_message.save()
-
-        except Exception as e:
-            print(f"Error updating message in database: {e}")
-            # Message is in DB with PENDING status, will be updated when webhook receives it
-
-        return Response({'message': 'success'}, status=status.HTTP_200_OK)
-    else:
-        # Update message status to FAILED
-        pending_message.status = Message.Status.FAILED
-        pending_message.save()
-        error_message = f"Error sending message: {response_obj.text}"
-        return Response({'message': error_message, 'status_code': response_obj.status_code},
-                        status=status.HTTP_400_BAD_REQUEST)
+    return Response({
+        'message': 'Message queued for sending',
+        'message_id': pending_message.id,
+        'task_id': task.id
+    }, status=status.HTTP_200_OK)
 
 
 

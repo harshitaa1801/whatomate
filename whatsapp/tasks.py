@@ -1,8 +1,9 @@
 from celery import shared_task
 import time
 from django.utils import timezone
+from django.core.cache import cache
 
-from whatsapp.models import Session_Data, SyncTask
+from whatsapp.models import Session_Data, SyncTask, Message
 from whatsapp.wa_gateway_utils import WhatsappGatewayHelper
 from whatsapp.whatsapp_helper import MessageParser
 
@@ -108,4 +109,111 @@ def sync_chats(self, session_id, user_id):
         sync_task.completed_at = timezone.now()
         sync_task.save()
 
-    return 
+    return
+
+
+@shared_task(bind=True, max_retries=3)
+def send_message_task(self, message_id, session_id, chat_id, content, media_path=None, reply_to=None, mentions=None):
+    """
+    Send WhatsApp message with per-session sequential processing
+    """
+    lock_key = f"whatsapp_send_lock_{session_id}"
+    lock_timeout = 30  # Lock expires after 30 seconds
+
+    # Wait for lock (ensures sequential processing per session)
+    max_wait_time = 300  # Maximum 5 minutes wait
+    start_wait = time.time()
+
+    while cache.get(lock_key):
+        if time.time() - start_wait > max_wait_time:
+            print(f"Lock timeout for session {session_id}")
+            return {"status": "failed", "error": "Lock timeout"}
+        time.sleep(0.5)  # Check every 500ms
+
+    # Acquire lock
+    cache.set(lock_key, True, timeout=lock_timeout)
+
+    try:
+        # Get message from database
+        try:
+            message = Message.objects.get(id=message_id)
+            session = Session_Data.objects.get(session_id=session_id)
+        except (Message.DoesNotExist, Session_Data.DoesNotExist) as e:
+            print(f"Error: {e}")
+            return {"status": "failed", "error": str(e)}
+
+        # Check if already sent
+        if message.status in [Message.Status.SENT, Message.Status.SYNCED]:
+            print(f"Message {message_id} already sent, skipping")
+            return {"status": "skipped", "message": "Already sent"}
+
+        # Update message status to processing (optional intermediate state)
+        print(f"Processing message {message_id} for session {session_id}")
+
+        # Send message via WhatsApp Gateway
+        wg_client = WhatsappGatewayHelper()
+        response_obj = wg_client.send_message(
+            session_name=session_id,
+            chat_id=chat_id,
+            content=content,
+            message_id=reply_to,
+            mentions=mentions,
+            media_path=media_path
+        )
+
+        if response_obj is None:
+            # Update message status to FAILED
+            message.status = Message.Status.FAILED
+            message.save()
+
+            # Retry task
+            raise self.retry(countdown=60, exc=Exception("WhatsApp Gateway returned None"))
+
+        if response_obj.status_code == 200:
+            # Update message with actual WhatsApp message ID
+            try:
+                response_data = response_obj.json()
+                actual_msg_id = response_data.get('message', {}).get('_data', {}).get('id', {}).get('_serialized', None)
+
+                if actual_msg_id:
+                    message.msg_id = actual_msg_id
+                    message.status = Message.Status.SENT
+                    message.save()
+                    print(f"Message {message_id} sent successfully with msg_id: {actual_msg_id}")
+                    return {"status": "success", "msg_id": actual_msg_id}
+            except Exception as e:
+                print(f"Error parsing response: {e}")
+                # Message sent but couldn't parse ID, webhook will update it
+                message.status = Message.Status.SENT
+                message.save()
+                return {"status": "success", "note": "Sent but couldn't parse msg_id"}
+        else:
+            # Update message status to FAILED
+            message.status = Message.Status.FAILED
+            message.save()
+
+            error_msg = f"WhatsApp Gateway error: {response_obj.status_code} - {response_obj.text}"
+            print(error_msg)
+
+            # Retry task
+            raise self.retry(countdown=60, exc=Exception(error_msg))
+
+    except Exception as e:
+        print(f"Error in send_message_task: {e}")
+        # Update message status to FAILED
+        try:
+            message = Message.objects.get(id=message_id)
+            message.status = Message.Status.FAILED
+            message.save()
+        except:
+            pass
+
+        # Retry or fail
+        if self.request.retries < self.max_retries:
+            raise self.retry(countdown=60, exc=e)
+        return {"status": "failed", "error": str(e)}
+
+    finally:
+        # Always release lock
+        cache.delete(lock_key)
+        print(f"Released lock for session {session_id}") 
