@@ -209,10 +209,12 @@ class restartSession(APIView):
             else:
                 if response.get("message") == "session_not_found":
                     wg_client.start_session(session_id=session_id)
+                    response['success'] = True
                     response.update({"sessionID": session_id})
                 else:
                     wg_client.terminate_session(session_id=session_id)
                     wg_client.start_session(session_id=session_id)
+                    response['success'] = True
                     response.update({"sessionID": session_id})
 
                 return Response(response, status=200)
