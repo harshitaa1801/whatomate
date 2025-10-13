@@ -802,7 +802,7 @@ def get_group_members(request):
             participants_data = group_data['chat']['groupMetadata']['participants']
             
             for participant in participants_data:
-                user_mobile = '+' + participant['id']['user']
+                user_mobile = participant['id']['user']
                 print(user_mobile)
 
                 group_members.append({
