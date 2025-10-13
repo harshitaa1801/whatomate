@@ -20,6 +20,7 @@ from .models import (
     Message,
     Session_Data,
     Session_Status,
+    SyncTask,
     WhatsappContacts,
 )
 from users.models import Profile
@@ -120,6 +121,7 @@ class sessionStatus(APIView):
             return False, Response({"success": "false", "message": "Failed to connect to Whatsapp Gateway"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         response = response_obj.json()
+        is_already_synced = False
         print(response)
         print(user_id)
 
@@ -143,8 +145,13 @@ class sessionStatus(APIView):
                     status=response.get("state", '').lower(),
                     created_at=timezone.now()
                 )
+                    
+                if SyncTask.objects.filter(session=session).exclude(status=SyncTask.Status.FAILED).exists():
+                    is_already_synced = True
+            response['is_already_synced'] = is_already_synced
             return True, Response(response, status=response_obj.status_code)
         else:
+            response['is_already_synced'] = is_already_synced
             return False, Response(response, status=response_obj.status_code)
 
     def post(self, request, *args, **kwargs):
