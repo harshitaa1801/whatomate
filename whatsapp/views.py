@@ -716,26 +716,9 @@ class webhook(APIView):
             print("Saving message to database...")
 
             MessageParser.save_parsed_message_create(parsed_data, session)
-
             
             print("Saved message from webhook to database.")
-            author = parsed_data.get("author")
-            message = parsed_data.get("body")
-            message_type = parsed_data.get("message_type")
-            has_quoted_msg = parsed_data.get("has_quoted_msg")
-            quoted_participant = parsed_data.get("quoted_participant")
-            author_name = parsed_data.get("author_name")
-            # is_business = True if WhatsappAgents.objects.filter(agent_number=author) else False
-            group_id = parsed_data.get("group_id")
-            # user_id = Session_Data.objects.get(session_id=session_id,is_active=True).user_id
-            # if message_type == "chat" and not is_business and author is not None:
-            #     TicketService.create_ticket(customer=author,message=message,sender_name=author_name,user_id=user_id,group_id=group_id)
-            # elif message_type == "chat" and has_quoted_msg and is_business and author is not None:
-            #     TicketService.reply_ticket(business_number=author,customer=quoted_participant,message=message,sender_name=author_name,user_id=user_id,group_id=group_id)
-
-            # else:
-            #     print("not creating ticket, maybe business number or message_type is not chat.")
-        
+            
         if dataType in ['message_create', 'message_create_media', 'message', 'group_leave', 'group_join']:
             save_server_status(session_id, 'connected')
         elif dataType in ['disconnected']:
