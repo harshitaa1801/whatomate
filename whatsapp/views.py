@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.views import APIView
 from services.aws import generate_presigned_url, upload_media_to_s3
-from whatsapp.tasks import sync_chats
+from whatsapp.tasks import link_user_number_with_session, sync_chats
 from whatsapp_chat_viewer_backend.settings import (
     WHATSAPP_API_BASE_URL,
     WHATSAPP_API_KEY,
@@ -126,10 +126,6 @@ class sessionStatus(APIView):
         print(user_id)
 
         if response["success"]:
-            user_number = get_user_number(session_id)
-            print(user_number)
-            if not user_number:
-                return False, Response({"success": "false", "error": "Phone number not found, please complete the WhatsApp setup by scanning the QR code."}, status=status.HTTP_404_NOT_FOUND)
 
             session = Session_Data.objects.filter(session_id=session_id).first()
             if session:
@@ -137,7 +133,6 @@ class sessionStatus(APIView):
                 session.is_active=True
                 session.first_connected_at=timezone.now()
                 session.updated_at=timezone.now()
-                session.phone_number=user_number
                 session.save()
 
                 Session_Status.objects.create(
@@ -148,6 +143,12 @@ class sessionStatus(APIView):
                     
                 if SyncTask.objects.filter(session=session).exclude(status=SyncTask.Status.FAILED).exists():
                     is_already_synced = True
+
+            try:
+                link_user_number_with_session.apply_async(args=[session_id], countdown=4)
+            except Exception as e:
+                print(f"Error in linking user number with session: {e}")
+
             response['is_already_synced'] = is_already_synced
             return True, Response(response, status=response_obj.status_code)
         else:

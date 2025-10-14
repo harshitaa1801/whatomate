@@ -1,6 +1,7 @@
 import re
 import psycopg2
 from psycopg2 import Error
+from whatsapp.wa_gateway_utils import WhatsappGatewayHelper
 from whatsapp_chat_viewer_backend.settings import DATABASES, WHATSAPP_API_BASE_URL, WHATSAPP_API_KEY
 import requests
 import json
@@ -53,21 +54,3 @@ def get_default_db_connection():
         print(f"Error connecting to the database: {e}")
         return None, None
     
-
-def get_user_number(session_id):
-    headers = {
-        "accept": "application/json",
-        "x-api-key": WHATSAPP_API_KEY,
-    }
-    PATH = f"client/getClassInfo/{session_id}"
-    response = requests.get(f"{WHATSAPP_API_BASE_URL}/{PATH}", headers=headers)
-    print(response)
-    print(response.text)
-    if response.status_code == 200:
-        msg = json.loads(response.text)
-        is_success = msg["success"]
-        if is_success:
-            user_number = format_mobile_number_return_with_plus(msg["sessionInfo"]["wid"]["user"])
-            return user_number
-        else:
-            return ''

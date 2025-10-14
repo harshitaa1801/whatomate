@@ -217,3 +217,19 @@ def send_message_task(self, message_id, session_id, chat_id, content, media_path
         # Always release lock
         cache.delete(lock_key)
         print(f"Released lock for session {session_id}") 
+
+
+@shared_task
+def link_user_number_with_session(session_id):
+    wg_client = WhatsappGatewayHelper()
+    phone_number = wg_client.get_session_phone_number(session_id)
+    
+    try:
+        session = Session_Data.objects.get(session_id=session_id)
+        session.phone_number = phone_number
+        session.save()
+        print(f"Linked phone number {phone_number} with session {session_id}")
+        return True
+    except Session_Data.DoesNotExist:
+        print(f"Session {session_id} does not exist")
+        return False

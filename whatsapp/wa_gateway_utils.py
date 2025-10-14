@@ -151,3 +151,19 @@ class WhatsappGatewayHelper:
         }
         
         return self._send_request(endpoint, 'POST', payload=payload, timeout=30)
+
+    def get_session_phone_number(self, session_id):
+        endpoint = f"client/getClassInfo/{session_id}"
+        response = self._send_request(endpoint, 'GET', timeout=10)
+        
+        if response and response.status_code == 200:
+            msg = response.json()
+            if msg.get("success"):
+                user_number = msg.get("sessionInfo", {}).get("wid", {}).get("user")
+                return user_number
+            else:
+                logger.error(f"Failed to get user number: {msg}")
+                return None
+        else:
+            logger.error(f"Failed to get user number, invalid response")
+            return None
