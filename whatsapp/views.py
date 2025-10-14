@@ -365,6 +365,11 @@ class terminateSession(APIView):
                 Session_Data.objects.filter(
                     user=user, session_id=session_id
                 ).update(is_active=False, updated_at=timezone.now())
+                Session_Status.objects.create(
+                    session_id=session_id,
+                    status="disconnected",
+                    created_at=timezone.now()
+                )
                 return Response(response, status=200)
             else:
                 return Response(response, status=500)
