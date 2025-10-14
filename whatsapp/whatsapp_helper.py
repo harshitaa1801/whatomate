@@ -82,7 +82,7 @@ class MessageParser:
             'body': msg.get("body", None),
             'message_type': msg.get("type", None),
             'timestamp': datetime.fromtimestamp(msg.get('timestamp', None), tz=pytz.utc) if msg.get('timestamp') else None,
-            'has_media': True if msg.get("type") != "chat" else False, # If message_type is not chat, set has_media to True
+            'has_media': msg.get("hasMedia", False),
             'media_base64': placeholder_image if msg.get("type") != "chat" else None,
             'from_me': msg.get("fromMe", False),
             'has_quoted_msg': msg.get("hasQuotedMsg", False),
