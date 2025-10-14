@@ -166,6 +166,9 @@ def send_message_task(self, message_id, session_id, chat_id, content, media_path
             media_path=media_path
         )
 
+        print(f"Response from WhatsApp Gateway: {response_obj}")
+        print(f"Response content: {response_obj.content if response_obj else 'No response'}")
+
         if response_obj is None:
             # Update message status to FAILED
             message.status = Message.Status.FAILED
