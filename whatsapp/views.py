@@ -34,7 +34,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.decorators import permission_classes, authentication_classes
 from rest_framework.permissions import IsAuthenticated
 
-from .utils import get_default_db_connection, get_user_number
+from .utils import get_default_db_connection
 from .whatsapp_helper import MessageParser, save_server_status
 from .sql import get_group_msg_sql
 from .wa_gateway_utils import WhatsappGatewayHelper
