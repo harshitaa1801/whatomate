@@ -260,6 +260,9 @@ class MessageParser:
             # Prepare messages to create and update
             messages_to_create = []
             messages_to_update = []
+            
+            # Track which conversations had messages in this batch
+            affected_conversations = set()
 
             for parsed_data in parsed_messages_list:
                 msg_id = parsed_data.get('msg_id')
@@ -270,6 +273,7 @@ class MessageParser:
                 group_id = parsed_data.get('group_id')
                 if group_id and group_id in conversation_map:
                     parsed_data['conversation'] = conversation_map[group_id]
+                    affected_conversations.add(group_id)
 
                 # Check if message exists and handle based on status
                 if msg_id in existing_msg_map:
@@ -317,6 +321,31 @@ class MessageParser:
                 print(f"Total: Bulk inserted {total_created} messages successfully.")
             else:
                 print("No new messages to insert.")
+
+            # Update conversation.last_message_at by fetching the latest message from database
+            if affected_conversations:
+                conversations_to_update = []
+                for group_id in affected_conversations:
+                    if group_id in conversation_map:
+                        conversation = conversation_map[group_id]
+                        # Fetch the latest message for this conversation from the database
+                        latest_message = Message.objects.filter(
+                            conversation=conversation
+                        ).order_by('-timestamp').first()
+                        
+                        if latest_message and latest_message.timestamp:
+                            # Only update if this timestamp is newer than existing one
+                            if conversation.last_message_at is None or latest_message.timestamp > conversation.last_message_at:
+                                conversation.last_message_at = latest_message.timestamp
+                                conversation.updated_at = datetime.now(tz=pytz.utc)
+                                conversations_to_update.append(conversation)
+                
+                if conversations_to_update:
+                    Conversation.objects.bulk_update(
+                        conversations_to_update,
+                        ['last_message_at', 'updated_at']
+                    )
+                    print(f"Updated last_message_at for {len(conversations_to_update)} conversations")
 
         except Exception as e:
             print(f"Critical error in bulk_save_parsed_messages: {e}")
