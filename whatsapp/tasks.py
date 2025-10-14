@@ -181,14 +181,33 @@ def send_message_task(self, message_id, session_id, chat_id, content, media_path
             # Update message with actual WhatsApp message ID
             try:
                 response_data = response_obj.json()
-                actual_msg_id = response_data.get('message', {}).get('_data', {}).get('id', {}).get('_serialized', None)
-
-                if actual_msg_id:
-                    message.msg_id = actual_msg_id
-                    message.status = Message.Status.SENT
-                    message.save()
-                    print(f"Message {message_id} sent successfully with msg_id: {actual_msg_id}")
-                    return {"status": "success", "msg_id": actual_msg_id}
+                
+                # Check if response has a reply structure
+                if 'repliedMessage' in response_data:
+                    # Handle reply message response
+                    replied_msg_data = response_data.get('repliedMessage', {})
+                    actual_msg_id = replied_msg_data.get('id', {}).get('_serialized', None)
+                    
+                    if actual_msg_id:
+                        message.msg_id = actual_msg_id
+                        message.status = Message.Status.SENT
+                        # Use the reply_to parameter that was passed to the task
+                        if reply_to:
+                            message.quoted_msg_id = reply_to
+                            message.has_quoted_msg = True
+                        message.save()
+                        print(f"Reply message {message_id} sent successfully with msg_id: {actual_msg_id}, reply_to: {reply_to}")
+                        return {"status": "success", "msg_id": actual_msg_id, "reply_msg_id": reply_to}
+                else:
+                    # Handle regular message response
+                    actual_msg_id = response_data.get('message', {}).get('_data', {}).get('id', {}).get('_serialized', None)
+                    
+                    if actual_msg_id:
+                        message.msg_id = actual_msg_id
+                        message.status = Message.Status.SENT
+                        message.save()
+                        print(f"Message {message_id} sent successfully with msg_id: {actual_msg_id}")
+                        return {"status": "success", "msg_id": actual_msg_id}
             except Exception as e:
                 print(f"Error parsing response: {e}")
                 # Message sent but couldn't parse ID, webhook will update it
