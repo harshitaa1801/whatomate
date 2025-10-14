@@ -364,7 +364,7 @@ class terminateSession(APIView):
             if is_success == True:
                 session = Session_Data.objects.filter(
                     user=user, session_id=session_id
-                )
+                ).first()
                 session.is_active=False
                 session.updated_at=timezone.now()
                 session.save()
@@ -375,6 +375,20 @@ class terminateSession(APIView):
                 )
                 return Response(response, status=200)
             else:
+                if response.get('message') == 'session_not_found':
+                    session = Session_Data.objects.filter(
+                        user=user, session_id=session_id
+                    )
+                    session.is_active=False
+                    session.updated_at=timezone.now()
+                    session.save()
+                    Session_Status.objects.create(
+                        session=session,
+                        status="disconnected",
+                        created_at=timezone.now()
+                    )
+                    response['success'] = True
+                    return Response(response, status=200)
                 return Response(response, status=500)
         except ObjectDoesNotExist:
             return Response(
