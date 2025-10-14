@@ -1,6 +1,7 @@
 import os
 import tempfile
 from services.aws import upload_media_to_s3
+from whatsapp_chat_viewer_backend.settings import MESSAGE_TYPES_TO_BE_SKIPPED
 from .models import Conversation, Message, Session_Data, Session_Status
 from datetime import datetime
 import pytz
@@ -171,7 +172,10 @@ class MessageParser:
             for chat in chats_data:
                 chat_id = chat.get('id', {}).get('_serialized', None)
                 if chat_id and chat_id not in conversation_data:
-                    last_msg_timestamp = chat.get('lastMessage', {}).get('timestamp')
+                    if chat.get('lastMessage', {}).get('type') in MESSAGE_TYPES_TO_BE_SKIPPED:
+                        last_msg_timestamp = None   
+                    else:
+                        last_msg_timestamp = chat.get('lastMessage', {}).get('timestamp')
                     conversation_data[chat_id] = {
                         'conversation_id': chat_id,
                         'session': session,

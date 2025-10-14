@@ -193,3 +193,5 @@ CACHES = {
         'LOCATION': env('REDIS_CACHE_URL', default='redis://localhost:6379/1'),
     }
 }
+
+MESSAGE_TYPES_TO_BE_SKIPPED=["notification_template", "e2e_notification", "gp2"]
