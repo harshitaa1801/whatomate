@@ -362,11 +362,11 @@ class terminateSession(APIView):
 
             is_success = response["success"]
             if is_success == True:
-                Session_Data.objects.filter(
+                session = Session_Data.objects.filter(
                     user=user, session_id=session_id
                 ).update(is_active=False, updated_at=timezone.now())
                 Session_Status.objects.create(
-                    session_id=session_id,
+                    session=session,
                     status="disconnected",
                     created_at=timezone.now()
                 )

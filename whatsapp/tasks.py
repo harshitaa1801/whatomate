@@ -8,7 +8,7 @@ from whatsapp.wa_gateway_utils import WhatsappGatewayHelper
 from whatsapp.whatsapp_helper import MessageParser
 
 
-@shared_task(bind=True)
+@shared_task(bind=True, max_retries=3)
 def sync_chats(self, session_id, user_id):
     wg_client = WhatsappGatewayHelper()
     sync_task = None
@@ -32,6 +32,10 @@ def sync_chats(self, session_id, user_id):
             sync_task.error_message = error_message
             sync_task.completed_at = timezone.now()
             sync_task.save()
+        
+        # Retry task if not exceeded max retries
+        if self.request.retries < self.max_retries:
+            raise self.retry(countdown=60, exc=e)
         return
 
     try:
@@ -45,6 +49,7 @@ def sync_chats(self, session_id, user_id):
             sync_task.error_message = error_message
             sync_task.completed_at = timezone.now()
             sync_task.save()
+        # Don't retry for DoesNotExist - it's not a transient error
         return
 
     chats_data = response.get("chats", [])
