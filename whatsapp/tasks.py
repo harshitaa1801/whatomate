@@ -6,6 +6,7 @@ from django.core.cache import cache
 from whatsapp.models import Session_Data, SyncTask, Message
 from whatsapp.wa_gateway_utils import WhatsappGatewayHelper
 from whatsapp.whatsapp_helper import MessageParser
+from whatsapp_chat_viewer_backend.settings import CHAT_IDS_TO_BE_SKIPPED
 
 
 @shared_task(bind=True, max_retries=3)
@@ -70,6 +71,9 @@ def sync_chats(self, session_id, user_id):
         print(chat.get('name'))
 
         chat_id = chat.get('id', {}).get('_serialized', None)
+        if chat_id in CHAT_IDS_TO_BE_SKIPPED:
+            continue
+
         if chat_id:
             try:
                 print(f"Fetching messages for chat_id: {chat_id}")

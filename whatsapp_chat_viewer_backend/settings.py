@@ -195,3 +195,4 @@ CACHES = {
 }
 
 MESSAGE_TYPES_TO_BE_SKIPPED=["notification_template", "e2e_notification", "gp2"]
+CHAT_IDS_TO_BE_SKIPPED = ["status@broadcast"]
