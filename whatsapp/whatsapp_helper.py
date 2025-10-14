@@ -127,7 +127,7 @@ class MessageParser:
                     if existing_message.status == Message.Status.SYNCED:
                         print(f"Message with msg_id {msg_id} already exists with SYNCED status, skipping.")
                         return
-                    elif existing_message.status == Message.Status.PENDING:
+                    elif existing_message.status in [Message.Status.PENDING, Message.Status.SENT]:
                         # Update PENDING message to SYNCED
                         for key, value in parsed_data.items():
                             setattr(existing_message, key, value)
