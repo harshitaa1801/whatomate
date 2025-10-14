@@ -64,7 +64,7 @@ class MessageParser:
     def parse_message_old_data(session, msg):
         # Exclude messages with types "e2e_notification" and "gp2"
         placeholder_image = """iVBORw0KGgoAAAANSUhEUgAAADwAAAAhCAMAAACyajgFAAAAPFBMVEXu7u5+fn7b29vNzc3t7e3z8/Pj4+MAAAD19fXx8fFfX1/Hx8e2trZXV1f8/PyMjIyjo6NmZmbT09NqampFzY1mAAAAe0lEQVQ4y+3T0QrFIAiA4Vrasqm17f3fdbHBTpfH7gb94OUHgujWX+6vejDxxMMYusyY8I3MeOkyYooc7o42HMmIN20LJzoc6mbHBEQYhNENYEy1amwrpwGsVTKrchnAocq5Z+YsxYoBvOSnXTwY7wzFvxUznv888cfxBZcuGH4iDPGDAAAAAElFTkSuQmCC"""
-        if msg.get("type") in ["e2e_notification", "gp2"]:
+        if msg.get("type") in MESSAGE_TYPES_TO_BE_SKIPPED:
             return None
 
         _data = msg.get("_data")

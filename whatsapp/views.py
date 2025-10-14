@@ -71,7 +71,6 @@ class startSession(APIView):
 
             session_id = Session_Data.objects.create(
                 user=user,
-                is_active=False,
                 session_id=session_uuid
             ).session_id
 
@@ -201,9 +200,6 @@ class restartSession(APIView):
 
             is_success = response["success"]
             if is_success == True:
-                Session_Data.objects.filter(
-                    user=user, session_id=session_id
-                ).update(is_active=False, updated_at=timezone.now())
                 response.update({"sessionID": session_id})
                 
                 return Response(response, status=200)
