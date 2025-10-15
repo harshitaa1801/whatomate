@@ -343,7 +343,9 @@ class getSessionsList(APIView):
 
     def post(self, request, *args, **kwargs):
         from team.models import OrganisationMember
-        from django.db.models import Q
+        from django.db.models import Q, OuterRef, Subquery
+        from datetime import timedelta
+        from whatsapp.models import Session_Status
 
         try:
             user = request.user
@@ -359,8 +361,30 @@ class getSessionsList(APIView):
                 Q(organisation_id__in=user_organisations)   # Organisation sessions
             ).filter(first_connected_at__isnull=False).select_related('organisation')
 
+            # Fetch all latest status entries for sessions in a single query
+            latest_status_subquery = Session_Status.objects.filter(
+                session=OuterRef('pk')
+            ).order_by('-created_at').values('status', 'created_at')[:1]
+            
+            sessions = sessions.annotate(
+                latest_status=Subquery(latest_status_subquery.values('status')),
+                latest_status_time=Subquery(latest_status_subquery.values('created_at'))
+            )
+
             session_list = []
+            current_time = timezone.now()
+            
             for session in sessions:
+                # Determine the status based on latest status entry
+                if session.latest_status and session.latest_status_time:
+                    time_difference = current_time - session.latest_status_time
+                    if time_difference > timedelta(minutes=5):
+                        session_status = 'disconnected'
+                    else:
+                        session_status = session.latest_status
+                else:
+                    session_status = 'disconnected'  # No status entry found
+                
                 session_data = {
                     "id": session.id,
                     "user_id": session.user_id,
@@ -373,6 +397,7 @@ class getSessionsList(APIView):
                     "phone_number": session.phone_number,
                     "organisation_id": session.organisation_id if session.organisation else None,
                     "organisation_name": session.organisation.name if session.organisation else None,
+                    "status": session_status,
                 }
                 session_list.append(session_data)
 
@@ -1154,7 +1179,7 @@ def get_session_health(request):
     try:
         session = Session_Data.objects.get(session_id=session_id)
         last_status = Session_Status.objects.filter(session=session).order_by('-created_at').first()
-        if not last_status or timezone.now() - last_status.created_at > timedelta(minutes=10):
+        if not last_status or timezone.now() - last_status.created_at > timedelta(minutes=5):
             wg_client = WhatsappGatewayHelper()
             response_obj = wg_client.check_status(session_id=session_id)
             if not response_obj:
@@ -1165,6 +1190,7 @@ def get_session_health(request):
                 health_status = 'connected'
             else:
                 health_status = 'disconnected'
+            save_server_status(session_id, health_status)
 
         else:
             if last_status.status in ['connected']:
