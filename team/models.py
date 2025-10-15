@@ -32,7 +32,6 @@ class OrganisationMember(models.Model):
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default='member')
     invited_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='sent_invitations')
     joined_at = models.DateTimeField(auto_now_add=True)
-    is_active = models.BooleanField(default=True)
 
     def __str__(self):
         return f"{self.user.username} - {self.organisation.name} ({self.role})"

@@ -68,8 +68,7 @@ class startSession(APIView):
                     organisation = Organisation.objects.get(id=organisation_id, is_active=True)
                     member = OrganisationMember.objects.get(
                         organisation=organisation,
-                        user=user,
-                        is_active=True
+                        user=user
                     )
                     if member.role != 'admin':
                         return Response(
@@ -289,8 +288,7 @@ class activeSessionsList(APIView):
 
             # Get user's organisations
             user_organisations = OrganisationMember.objects.filter(
-                user=user,
-                is_active=True
+                user=user
             ).values_list('organisation_id', flat=True)
 
             # Get sessions: personal sessions OR organisation sessions
@@ -352,8 +350,7 @@ class getSessionsList(APIView):
 
             # Get user's organisations
             user_organisations = OrganisationMember.objects.filter(
-                user=user,
-                is_active=True
+                user=user
             ).values_list('organisation_id', flat=True)
 
             # Get sessions: personal sessions OR organisation sessions

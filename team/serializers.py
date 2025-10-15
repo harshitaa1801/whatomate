@@ -25,7 +25,7 @@ class OrganisationMemberSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrganisationMember
-        fields = ['id', 'organisation', 'organisation_name', 'user', 'user_info', 'role', 'invited_by', 'invited_by_username', 'joined_at', 'is_active']
+        fields = ['id', 'organisation', 'organisation_name', 'user', 'user_info', 'role', 'invited_by', 'invited_by_username', 'joined_at']
         read_only_fields = ['id', 'joined_at']
 
 

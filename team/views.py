@@ -27,8 +27,7 @@ class OrganisationView(APIView):
         """List all organisations where user is a member"""
         try:
             memberships = OrganisationMember.objects.filter(
-                user=request.user,
-                is_active=True
+                user=request.user
             ).select_related('organisation')
 
             organisations_data = []
@@ -119,8 +118,7 @@ class OrganisationDetailView(APIView):
             # Get current user's role
             member = OrganisationMember.objects.get(
                 organisation=organisation,
-                user=request.user,
-                is_active=True
+                user=request.user
             )
 
             response_data = serializer.data
@@ -181,12 +179,12 @@ class OrganisationDetailView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-            # Soft delete
+            # Soft delete organisation (keep members for audit trail)
             organisation.is_active = False
             organisation.save()
 
-            # Deactivate all members
-            OrganisationMember.objects.filter(organisation=organisation).update(is_active=False)
+            # Hard delete all members
+            OrganisationMember.objects.filter(organisation=organisation).delete()
 
             return Response({
                 'success': True,
@@ -223,8 +221,7 @@ class OrganisationMemberView(APIView):
         """List all organisation members"""
         try:
             members = OrganisationMember.objects.filter(
-                organisation_id=organisation_id,
-                is_active=True
+                organisation_id=organisation_id
             ).select_related('user', 'invited_by', 'organisation')
 
             serializer = OrganisationMemberSerializer(members, many=True, context={'request': request})
@@ -253,16 +250,14 @@ class OrganisationMemberView(APIView):
 
             member = OrganisationMember.objects.get(
                 organisation_id=organisation_id,
-                user_id=user_id,
-                is_active=True
+                user_id=user_id
             )
 
             # Cannot demote self if only admin
             if member.user == request.user and role == 'member':
                 admin_count = OrganisationMember.objects.filter(
                     organisation_id=organisation_id,
-                    role='admin',
-                    is_active=True
+                    role='admin'
                 ).count()
                 if admin_count == 1:
                     return Response(
@@ -297,7 +292,6 @@ class OrganisationMemberView(APIView):
             member = OrganisationMember.objects.get(
                 organisation_id=organisation_id,
                 user_id=user_id,
-                is_active=True
             )
 
             # Cannot remove creator
@@ -311,8 +305,7 @@ class OrganisationMemberView(APIView):
             if member.user == request.user:
                 admin_count = OrganisationMember.objects.filter(
                     organisation_id=organisation_id,
-                    role='admin',
-                    is_active=True
+                    role='admin'
                 ).count()
                 if admin_count == 1:
                     return Response(
@@ -320,8 +313,7 @@ class OrganisationMemberView(APIView):
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
-            member.is_active = False
-            member.save()
+            member.delete()
 
             return Response({
                 'success': True,
@@ -354,8 +346,7 @@ class LeaveOrganisationView(APIView):
             organisation = Organisation.objects.get(id=organisation_id, is_active=True)
             member = OrganisationMember.objects.get(
                 organisation_id=organisation_id,
-                user=request.user,
-                is_active=True
+                user=request.user
             )
 
             # Cannot leave if creator
@@ -369,8 +360,7 @@ class LeaveOrganisationView(APIView):
             if member.role == 'admin':
                 admin_count = OrganisationMember.objects.filter(
                     organisation_id=organisation_id,
-                    role='admin',
-                    is_active=True
+                    role='admin'
                 ).count()
                 if admin_count == 1:
                     return Response(
@@ -378,8 +368,7 @@ class LeaveOrganisationView(APIView):
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
-            member.is_active = False
-            member.save()
+            member.delete()
 
             return Response({
                 'success': True,
@@ -454,8 +443,7 @@ class OrganisationInvitationView(APIView):
                 )
 
             if OrganisationMember.objects.filter(
-                user__email=email,
-                is_active=True
+                user__email=email
             ).exists():
                 return Response(
                     {'success': False, 'error': 'User is already a member of another organisation'},
@@ -605,8 +593,7 @@ class AcceptInvitationView(APIView):
             # Check if user is already a member
             if OrganisationMember.objects.filter(
                 organisation=invitation.organisation,
-                user=request.user,
-                is_active=True
+                user=request.user
             ).exists():
                 return Response({
                     'success': False,

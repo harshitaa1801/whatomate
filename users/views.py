@@ -128,8 +128,7 @@ class LoginView(APIView):
                             # Check if user is not already a member
                             if not OrganisationMember.objects.filter(
                                 organisation=invitation.organisation,
-                                user=user,
-                                is_active=True
+                                user=user
                             ).exists():
                                 # Create organisation member
                                 OrganisationMember.objects.create(
@@ -259,8 +258,7 @@ class GoogleLoginView(APIView):
                             # Check if user is not already a member (for existing users)
                             if not OrganisationMember.objects.filter(
                                 organisation=invitation.organisation,
-                                user=user,
-                                is_active=True
+                                user=user
                             ).exists():
                                 # Create organisation member
                                 OrganisationMember.objects.create(

@@ -18,8 +18,7 @@ class IsOrganisationAdmin(permissions.BasePermission):
         try:
             member = OrganisationMember.objects.get(
                 organisation_id=organisation_id,
-                user=request.user,
-                is_active=True
+                user=request.user
             )
             return member.role == 'admin'
         except OrganisationMember.DoesNotExist:
@@ -40,8 +39,7 @@ class IsOrganisationMember(permissions.BasePermission):
 
         return OrganisationMember.objects.filter(
             organisation_id=organisation_id,
-            user=request.user,
-            is_active=True
+            user=request.user
         ).exists()
 
 
@@ -72,8 +70,7 @@ class CanAccessSession(permissions.BasePermission):
             if session.organisation:
                 return OrganisationMember.objects.filter(
                     organisation=session.organisation,
-                    user=request.user,
-                    is_active=True
+                    user=request.user
                 ).exists()
 
             return False
