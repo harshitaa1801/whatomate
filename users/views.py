@@ -53,6 +53,9 @@ class RegisterView(APIView):
                                 role=invitation.role,
                                 invited_by=invitation.invited_by
                             )
+                            profile, created = Profile.objects.get_or_create(user=user)
+                            profile.is_onboarded = True
+                            profile.save()
 
                             # Update invitation
                             invitation.status = 'accepted'
@@ -135,6 +138,11 @@ class LoginView(APIView):
                                     role=invitation.role,
                                     invited_by=invitation.invited_by
                                 )
+
+                                profile, created = Profile.objects.get_or_create(user=user)
+                                if not profile.is_onboarded:
+                                    profile.is_onboarded = True
+                                    profile.save()
 
                                 # Update invitation
                                 invitation.status = 'accepted'
@@ -291,7 +299,8 @@ class ProfileView(APIView):
             profile_data = {
                 'phone_number': profile.phone_number,
                 'organisation_name': profile.organisation_name,
-            }
+                'is_onboarded': profile.is_onboarded            
+                }
         except Exception as e:
             profile_data = {}
 
@@ -306,7 +315,8 @@ class ProfileView(APIView):
                     'role': member.role
                 }
                 for member in user.organisation_memberships.filter(is_active=True)
-            ]
+            ],
+            'is_onboarded': profile_data.get('is_onboarded', False)
         }
         
         user_data.update(profile_data)
@@ -327,6 +337,7 @@ class ProfileView(APIView):
         profile, created = Profile.objects.get_or_create(user=user)
         profile.phone_number = data.get('phone_number', profile.phone_number)
         profile.organisation_name = data.get('organisation_name', profile.organisation_name)
+        profile.is_onboarded = True
 
         profile.save()
 
