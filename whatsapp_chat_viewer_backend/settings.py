@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     'healthcheck',
     "whatsapp",
     'users',
+    'team',
 ]
 
 REST_FRAMEWORK = {

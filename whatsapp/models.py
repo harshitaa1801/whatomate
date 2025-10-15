@@ -9,6 +9,7 @@ User = get_user_model()
 class Session_Data(models.Model):
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE, db_column='user_id')
+    organisation = models.ForeignKey('team.Organisation', on_delete=models.CASCADE, null=True, blank=True, related_name='sessions')
     session_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     session_name = models.CharField(null=True, default=None)
     session_description = models.CharField(null=True, default=None)
@@ -21,7 +22,7 @@ class Session_Data(models.Model):
 
     def __str__(self):
         return f'{self.id} - {self.user_id} - {self.session_id}'
-    
+
     class Meta:
         verbose_name_plural = "User Meta Data"
 

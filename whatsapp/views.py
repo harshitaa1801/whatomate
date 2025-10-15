@@ -39,26 +39,77 @@ from .whatsapp_helper import MessageParser, save_server_status
 from .sql import get_group_msg_sql
 from .wa_gateway_utils import WhatsappGatewayHelper
 
+from django.contrib.auth.models import User
+
 class startSession(APIView):
     permission_classes = [IsAuthenticated]
 
+
+    def _get_valid_session(self, session: Session_Data):
+        wg_client = WhatsappGatewayHelper()
+        
+        last_session_status = wg_client.check_status(session_id=session.session_id)
+        if last_session_status and last_session_status.json().get('message') == 'session_not_found':
+            wg_client.start_session(session_id=session.session_id)
+        return session.session_id
+
     def post(self, request, *args, **kwargs):
+        from team.models import Organisation, OrganisationMember
+
         try:
             user = request.user
-            wg_client = WhatsappGatewayHelper()
 
-            if Session_Data.objects.filter(user=user).count() >= 5:
-                last_session = Session_Data.objects.filter(user=user).order_by('created_at').first()
-                last_session_status = wg_client.check_status(session_id=last_session.session_id)
-                if last_session_status and last_session_status.json().get('message') == 'session_not_found':
-                        wg_client.start_session(session_id=last_session.session_id)
-                return Response(
-                    {
-                        "success": "true",
-                        "sessionID": Session_Data.objects.filter(user=user).first().session_id,
-                    },
-                    status=status.HTTP_200_OK,
-                )
+            organisation_id = request.data.get('organisation_id')  # Optional
+            organisation = None
+
+            # If organisation_id is provided, validate user is admin
+            if organisation_id:
+                try:
+                    organisation = Organisation.objects.get(id=organisation_id, is_active=True)
+                    member = OrganisationMember.objects.get(
+                        organisation=organisation,
+                        user=user,
+                        is_active=True
+                    )
+                    if member.role != 'admin':
+                        return Response(
+                            {"success": "false", "error": "Only organisation admins can create sessions"},
+                            status=status.HTTP_403_FORBIDDEN
+                        )
+
+                    # Check organisation session limit (2 per organisation)
+                    if Session_Data.objects.filter(organisation=organisation).count() >= 5:
+                        last_session = Session_Data.objects.filter(organisation=organisation).first()
+                        session_id = self._get_valid_session(last_session)
+                        return Response(
+                            {
+                                "success": "true",
+                                "sessionID": session_id,
+                            },
+                            status=status.HTTP_200_OK,
+                        )
+                except Organisation.DoesNotExist:
+                    return Response(
+                        {"success": "false", "error": "Organisation not found"},
+                        status=status.HTTP_404_NOT_FOUND
+                    )
+                except OrganisationMember.DoesNotExist:
+                    return Response(
+                        {"success": "false", "error": "You are not a member of this organisation"},
+                        status=status.HTTP_403_FORBIDDEN
+                    )
+            else:
+                # Personal session - check user limit
+                if Session_Data.objects.filter(user=user, organisation__isnull=True).count() >= 5:
+                    last_session = Session_Data.objects.filter(user=user, organisation__isnull=True).first()
+                    session_id = self._get_valid_session(last_session)
+                    return Response(
+                        {
+                            "success": "true",
+                            "sessionID": session_id,
+                        },
+                        status=status.HTTP_200_OK,
+                    )
 
             session_uuid = uuid.uuid4()
 
@@ -71,6 +122,7 @@ class startSession(APIView):
 
             session_id = Session_Data.objects.create(
                 user=user,
+                organisation=organisation,
                 session_id=session_uuid
             ).session_id
 
@@ -229,35 +281,41 @@ class activeSessionsList(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
+        from team.models import OrganisationMember
+        from django.db.models import Q
+
         try:
             user = request.user
-            session_list_data = Session_Data.objects.filter(
-                user=user, is_active=True
-            ).values_list(
-                "id",
-                "user_id",
-                "created_at",
-                "session_id",
-                "updated_at",
-                "is_active",
-                "session_name",
-                "session_description",
-                "phone_number",
-            )
-            session_list = [
-                {
-                    "id": id,
-                    "user_id": user_id,
-                    "created_at": created_at,
-                    "sessionId": session_id,
-                    "updated_at": updated_at,
-                    "is_active": is_active,
-                    "session_name": session_name,
-                    "description": session_description,
-                    "phone_number": phone_number,
+
+            # Get user's organisations
+            user_organisations = OrganisationMember.objects.filter(
+                user=user,
+                is_active=True
+            ).values_list('organisation_id', flat=True)
+
+            # Get sessions: personal sessions OR organisation sessions
+            sessions = Session_Data.objects.filter(
+                Q(user=user, organisation__isnull=True) |  # Personal sessions
+                Q(organisation_id__in=user_organisations)   # Organisation sessions
+            ).filter(is_active=True).select_related('organisation')
+
+            session_list = []
+            for session in sessions:
+                session_data = {
+                    "id": session.id,
+                    "user_id": session.user_id,
+                    "created_at": session.created_at,
+                    "sessionId": session.session_id,
+                    "updated_at": session.updated_at,
+                    "is_active": session.is_active,
+                    "session_name": session.session_name,
+                    "description": session.session_description,
+                    "phone_number": session.phone_number,
+                    "organisation_id": session.organisation_id if session.organisation else None,
+                    "organisation_name": session.organisation.name if session.organisation else None,
                 }
-                for id, user_id, created_at, session_id, updated_at, is_active, session_name, session_description, phone_number in session_list_data
-            ]
+                session_list.append(session_data)
+
             serializer = getActiveSessionsListSerializer(
                 data={"session_list": session_list, "session_count": len(session_list)}
             )
@@ -286,37 +344,41 @@ class getSessionsList(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, *args, **kwargs):
+        from team.models import OrganisationMember
+        from django.db.models import Q
+
         try:
             user = request.user
-            user_id = user.id
-            session_list_data = Session_Data.objects.filter(
-                user_id=user_id,
-                first_connected_at__isnull=False
-            ).values_list(
-                "id",
-                "user_id",
-                "created_at",
-                "session_id",
-                "updated_at",
-                "is_active",
-                "session_name",
-                "session_description",
-                "phone_number",
-            )
-            session_list = [
-                {
-                    "id": id,
-                    "user_id": user_id,
-                    "created_at": created_at,
-                    "sessionId": session_id,
-                    "updated_at": updated_at,
-                    "is_active": is_active,
-                    "session_name": session_name,
-                    "description": session_description,
-                    "phone_number": phone_number,
+
+            # Get user's organisations
+            user_organisations = OrganisationMember.objects.filter(
+                user=user,
+                is_active=True
+            ).values_list('organisation_id', flat=True)
+
+            # Get sessions: personal sessions OR organisation sessions
+            sessions = Session_Data.objects.filter(
+                Q(user=user, organisation__isnull=True) |  # Personal sessions
+                Q(organisation_id__in=user_organisations)   # Organisation sessions
+            ).filter(first_connected_at__isnull=False).select_related('organisation')
+
+            session_list = []
+            for session in sessions:
+                session_data = {
+                    "id": session.id,
+                    "user_id": session.user_id,
+                    "created_at": session.created_at,
+                    "sessionId": session.session_id,
+                    "updated_at": session.updated_at,
+                    "is_active": session.is_active,
+                    "session_name": session.session_name,
+                    "description": session.session_description,
+                    "phone_number": session.phone_number,
+                    "organisation_id": session.organisation_id if session.organisation else None,
+                    "organisation_name": session.organisation.name if session.organisation else None,
                 }
-                for id, user_id, created_at, session_id, updated_at, is_active, session_name, session_description, phone_number in session_list_data
-            ]
+                session_list.append(session_data)
+
             serializer = getSessionsListSerializer(
                 data={"session_list": session_list, "session_count": len(session_list)}
             )

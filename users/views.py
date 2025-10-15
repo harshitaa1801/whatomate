@@ -1,6 +1,8 @@
 import jwt
 from datetime import datetime, timedelta
 from django.conf import settings
+
+from team.models import Organisation, OrganisationMember
 from .forms import SignUpForm
 from django.contrib.auth import get_user_model, authenticate
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -21,22 +23,69 @@ User = get_user_model()
 @permission_classes([AllowAny])
 class RegisterView(APIView):
     def post(self, request, *args, **kwargs):
+        from team.models import OrganisationInvitation, OrganisationMember
+        from django.db import transaction
+
         form = SignUpForm(request.data)
+        invitation_token = request.data.get('invitation_token')
+        organisation_joined = None
+
         if form.is_valid():
-            user = form.save()
-            RegistrationType(user=user,registration_type='Email').save()
+            with transaction.atomic():
+                user = form.save()
+                RegistrationType(user=user, registration_type='Email').save()
 
-            # Generate JWT tokens
-            refresh = RefreshToken.for_user(user)
-            access_token = str(refresh.access_token)
-            refresh_token = str(refresh)
+                # Handle invitation token if provided
+                if invitation_token:
+                    try:
+                        invitation = OrganisationInvitation.objects.select_related('organisation').get(token=invitation_token)
 
-            log_token = TokenLogs(access_token=access_token, user=user, refresh_token=refresh_token, created_at=timezone.now())
-            log_token.save()
-            return Response(
-                {'message': 'Registration success', 'access_token': access_token, 'refresh_token': refresh_token},
-                status=status.HTTP_201_CREATED
-            )
+                        # Validate invitation
+                        if invitation.status == 'pending' and invitation.expires_at > timezone.now():
+                            
+                            if invitation.email and invitation.email != user.email:
+                                return Response({'message': 'Invitation email does not match registered email.'}, status=status.HTTP_400_BAD_REQUEST)
+
+                            # Create organisation member
+                            OrganisationMember.objects.create(
+                                organisation=invitation.organisation,
+                                user=user,
+                                role=invitation.role,
+                                invited_by=invitation.invited_by
+                            )
+
+                            # Update invitation
+                            invitation.status = 'accepted'
+                            invitation.accepted_by = user
+                            invitation.accepted_at = timezone.now()
+                            invitation.save()
+
+                            organisation_joined = {
+                                'id': invitation.organisation.id,
+                                'name': invitation.organisation.name,
+                                'role': invitation.role
+                            }
+                    except OrganisationInvitation.DoesNotExist:
+                        pass  # Invalid token, ignore and continue with registration
+
+                # Generate JWT tokens
+                refresh = RefreshToken.for_user(user)
+                access_token = str(refresh.access_token)
+                refresh_token = str(refresh)
+
+                log_token = TokenLogs(access_token=access_token, user=user, refresh_token=refresh_token, created_at=timezone.now())
+                log_token.save()
+
+                response_data = {
+                    'message': 'Registration success',
+                    'access_token': access_token,
+                    'refresh_token': refresh_token
+                }
+
+                if organisation_joined:
+                    response_data['organisation_joined'] = organisation_joined
+
+                return Response(response_data, status=status.HTTP_201_CREATED)
 
         return Response({'message': 'Registration failed', 'details': form.errors}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -44,31 +93,81 @@ class RegisterView(APIView):
 @permission_classes([AllowAny])
 class LoginView(APIView):
     def post(self, request, *args, **kwargs):
+        from team.models import OrganisationInvitation, OrganisationMember
+        from django.db import transaction
+
         username = request.data.get('username')
         password = request.data.get('password')
+        invitation_token = request.data.get('invitation_token')
+        organisation_joined = None
 
         # Check if the user exists
         try:
             user = User.objects.get(username=username)
         except User.DoesNotExist:
             return Response({'message': 'User does not exist'}, status=status.HTTP_404_NOT_FOUND)
-        
+
         # User exists, now try to authenticate
         user = authenticate(request, username=username, password=password)
 
         if user is not None:
-            # Authentication successful, generate tokens
-            refresh = RefreshToken.for_user(user)
-            access_token = str(refresh.access_token)
-            refresh_token = str(refresh)
+            with transaction.atomic():
+                # Handle invitation token if provided
+                if invitation_token:
+                    try:
+                        invitation = OrganisationInvitation.objects.select_related('organisation').get(token=invitation_token)
 
-            log_token = TokenLogs(access_token=access_token, user=user, refresh_token=refresh_token, created_at=timezone.now())
-            log_token.save()
+                        # Validate invitation
+                        if invitation.status == 'pending' and invitation.expires_at > timezone.now():
+                            if invitation.email and invitation.email != user.email:
+                                return Response({'message': 'Invitation email does not match registered email.'}, status=status.HTTP_400_BAD_REQUEST)
 
-            return Response(
-                {'message': 'Login Successful', 'access_token': access_token, 'refresh_token': refresh_token},
-                status=status.HTTP_200_OK
-            )
+                            # Check if user is not already a member
+                            if not OrganisationMember.objects.filter(
+                                organisation=invitation.organisation,
+                                user=user,
+                                is_active=True
+                            ).exists():
+                                # Create organisation member
+                                OrganisationMember.objects.create(
+                                    organisation=invitation.organisation,
+                                    user=user,
+                                    role=invitation.role,
+                                    invited_by=invitation.invited_by
+                                )
+
+                                # Update invitation
+                                invitation.status = 'accepted'
+                                invitation.accepted_by = user
+                                invitation.accepted_at = timezone.now()
+                                invitation.save()
+
+                                organisation_joined = {
+                                    'id': invitation.organisation.id,
+                                    'name': invitation.organisation.name,
+                                    'role': invitation.role
+                                }
+                    except OrganisationInvitation.DoesNotExist:
+                        pass  # Invalid token, ignore and continue with login
+
+                # Authentication successful, generate tokens
+                refresh = RefreshToken.for_user(user)
+                access_token = str(refresh.access_token)
+                refresh_token = str(refresh)
+
+                log_token = TokenLogs(access_token=access_token, user=user, refresh_token=refresh_token, created_at=timezone.now())
+                log_token.save()
+
+                response_data = {
+                    'message': 'Login Successful',
+                    'access_token': access_token,
+                    'refresh_token': refresh_token
+                }
+
+                if organisation_joined:
+                    response_data['organisation_joined'] = organisation_joined
+
+                return Response(response_data, status=status.HTTP_200_OK)
         else:
             return Response({'message': 'Invalid Credentials'}, status=status.HTTP_401_UNAUTHORIZED)
 
@@ -200,6 +299,14 @@ class ProfileView(APIView):
             'email': user.email,
             'first_name': user.first_name,
             'last_name': user.last_name,
+            'organisation': [
+                {
+                    'id': member.organisation.id,
+                    'name': member.organisation.name,
+                    'role': member.role
+                }
+                for member in user.organisation_memberships.filter(is_active=True)
+            ]
         }
         
         user_data.update(profile_data)
@@ -222,5 +329,20 @@ class ProfileView(APIView):
         profile.organisation_name = data.get('organisation_name', profile.organisation_name)
 
         profile.save()
+
+        if data.get('organisation_name'):
+            try:
+                organisation = Organisation.objects.create(
+                    name=data.get('organisation_name'),
+                    created_by=user
+                )
+            except Exception as e:
+                return Response({'error': 'Organisation with this name already exists for this user.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            OrganisationMember.objects.create(
+                organisation=organisation,
+                user=user,
+                role='admin',
+            )
 
         return Response({'message': 'Profile updated successfully'}, status=status.HTTP_200_OK)

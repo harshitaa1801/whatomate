@@ -3,7 +3,6 @@ from django.contrib.auth.models import User
 from whatsapp_chat_viewer_backend.settings import SIMPLE_JWT
 
 
-
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     phone_number = models.CharField(max_length=15, blank=True, null=True)
