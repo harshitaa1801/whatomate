@@ -373,7 +373,7 @@ class ProfileView(APIView):
                     'name': member.organisation.name,
                     'role': member.role
                 }
-                for member in user.organisation_memberships
+                for member in user.organisation_memberships.all()
             ],
             'is_onboarded': profile_data.get('is_onboarded', False)
         }
