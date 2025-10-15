@@ -555,13 +555,15 @@ class ValidateInvitationView(APIView):
                     'error': 'Invitation expired'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
+            invited_user = User.objects.filter(email=invitation.email).first()
+
             return Response({
                 'valid': True,
                 'organisation_name': invitation.organisation.name,
                 'role': invitation.role,
                 'invited_by': invitation.invited_by.username,
                 'email': invitation.email,
-                'user_id': User.objects.filter(email=invitation.email).first().id if invitation.email else None,
+                'user_id': invited_user.id if invited_user else None,
                 'expires_at': invitation.expires_at
             }, status=status.HTTP_200_OK)
 
