@@ -22,11 +22,25 @@ class SignUpForm(UserCreationForm):
             raise forms.ValidationError('A user with that email id already exists.')
         return email
 
+    def clean_password2(self):
+        # Check if password2 matches password1 when password2 is provided
+        password1 = self.cleaned_data.get('password1')
+        password2 = self.cleaned_data.get('password2')
+        
+        if password2 and password1 != password2:
+            raise forms.ValidationError("The two password fields didn't match.")
+        
+        return password2
+    
+    def _post_clean(self):
+        # Override to skip password validation
+        super(UserCreationForm, self)._post_clean()
         
     def save(self, commit=True):
-        user = super().save(commit=False)
+        user = super(UserCreationForm, self).save(commit=False)
         # Use email as username
         user.username = self.cleaned_data['email']
+        user.set_password(self.cleaned_data["password1"])
         if commit:
             user.save()
         return user
