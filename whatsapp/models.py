@@ -102,6 +102,7 @@ class Message(models.Model):
 
     class Meta:
         verbose_name_plural = "Whatsapp Groups Messages"
+        unique_together = ('session', 'msg_id')
         indexes = [
             models.Index(fields=['group_id']),
             models.Index(fields=['quoted_participant']),
