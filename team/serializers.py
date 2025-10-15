@@ -52,11 +52,7 @@ class OrganisationInvitationSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'token', 'status', 'created_at', 'accepted_by', 'accepted_at']
 
     def get_invitation_link(self, obj):
-        request = self.context.get('request')
-        if request:
-            # Generate full URL with domain
-            return request.build_absolute_uri(f'/invite/{obj.token}')
-        return f'/invite/{obj.token}'
+        return f'https://waplify.in/signup?token={obj.token}'
 
 
 class OrganisationListSerializer(serializers.Serializer):
