@@ -401,15 +401,14 @@ class getSessionsList(APIView):
                 }
                 session_list.append(session_data)
 
-            serializer = getSessionsListSerializer(
-                data={"session_list": session_list, "session_count": len(session_list)}
-            )
-            serializer.is_valid(raise_exception=True)
+            
+            data={"session_list": session_list, "session_count": len(session_list)}
+            
             return Response(
                 {
                     "success": "true",
-                    "session_list": serializer.data["session_list"],
-                    "session_count": serializer.data["session_count"],
+                    "session_list": data["session_list"],
+                    "session_count": data["session_count"],
                 },
                 status=status.HTTP_200_OK,
             )
