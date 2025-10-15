@@ -223,29 +223,90 @@ class MySecuredView(APIView):
 @permission_classes([AllowAny])
 class GoogleLoginView(APIView):
     def post(self, request, *args, **kwargs):
+        from team.models import OrganisationInvitation, OrganisationMember
+        from django.db import transaction
+
         try:
             token_id = request.data.get('credential')
+            invitation_token = request.data.get('invitation_token')
+            organisation_joined = None
+
             idinfo = id_token.verify_oauth2_token(token_id, grequests.Request())
             email = idinfo['email']
             first_name = idinfo['given_name']
             last_name = idinfo['family_name']
-            try:
-                user = User.objects.get(username=email)
-            except User.DoesNotExist:
-                user = User.objects.create(username=email, email=email, first_name=first_name, last_name=last_name)
-                RegistrationType(user=user,registration_type='Gmail').save()
+            
+            with transaction.atomic():
+                # Check if user exists or create new user
+                try:
+                    user = User.objects.get(username=email)
+                    is_new_user = False
+                except User.DoesNotExist:
+                    user = User.objects.create(username=email, email=email, first_name=first_name, last_name=last_name)
+                    RegistrationType(user=user, registration_type='Gmail').save()
+                    is_new_user = True
 
-            refresh = RefreshToken.for_user(user)
-            access_token = str(refresh.access_token)
-            refresh_token = str(refresh)
-        
-            log_token = TokenLogs(access_token=access_token, user=user, refresh_token=refresh_token, created_at=timezone.now())
-            log_token.save()
+                # Handle invitation token if provided
+                if invitation_token:
+                    try:
+                        invitation = OrganisationInvitation.objects.select_related('organisation').get(token=invitation_token)
 
-            return Response(
-                {'message': 'Login Successful', 'access_token': access_token, 'refresh_token': refresh_token},
-                status=status.HTTP_200_OK
-            )
+                        # Validate invitation
+                        if invitation.status == 'pending' and invitation.expires_at > timezone.now():
+                            if invitation.email and invitation.email != user.email:
+                                return Response({'message': 'Invitation email does not match Google account email.'}, status=status.HTTP_400_BAD_REQUEST)
+
+                            # Check if user is not already a member (for existing users)
+                            if not OrganisationMember.objects.filter(
+                                organisation=invitation.organisation,
+                                user=user,
+                                is_active=True
+                            ).exists():
+                                # Create organisation member
+                                OrganisationMember.objects.create(
+                                    organisation=invitation.organisation,
+                                    user=user,
+                                    role=invitation.role,
+                                    invited_by=invitation.invited_by
+                                )
+
+                                profile, created = Profile.objects.get_or_create(user=user)
+                                if not profile.is_onboarded:
+                                    profile.is_onboarded = True
+                                    profile.save()
+
+                                # Update invitation
+                                invitation.status = 'accepted'
+                                invitation.accepted_by = user
+                                invitation.accepted_at = timezone.now()
+                                invitation.save()
+
+                                organisation_joined = {
+                                    'id': invitation.organisation.id,
+                                    'name': invitation.organisation.name,
+                                    'role': invitation.role
+                                }
+                    except OrganisationInvitation.DoesNotExist:
+                        pass  # Invalid token, ignore and continue with Google login
+
+                # Generate JWT tokens
+                refresh = RefreshToken.for_user(user)
+                access_token = str(refresh.access_token)
+                refresh_token = str(refresh)
+            
+                log_token = TokenLogs(access_token=access_token, user=user, refresh_token=refresh_token, created_at=timezone.now())
+                log_token.save()
+
+                response_data = {
+                    'message': 'Login Successful',
+                    'access_token': access_token,
+                    'refresh_token': refresh_token
+                }
+
+                if organisation_joined:
+                    response_data['organisation_joined'] = organisation_joined
+
+                return Response(response_data, status=status.HTTP_200_OK)
         except Exception as e:
             print(e)
             return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
