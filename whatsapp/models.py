@@ -28,14 +28,23 @@ class Session_Data(models.Model):
 
 
 class WhatsappContacts(models.Model):
+    class Role:
+        MEMBER = 'member'
+        USER = 'user'
+
     id = models.AutoField(primary_key=True)
-    session_id = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
+    session = models.ForeignKey(Session_Data, on_delete=models.SET_NULL, null=True, db_column='session_id')
+    organisation = models.ForeignKey('team.Organisation', on_delete=models.CASCADE, null=True, blank=True, related_name='contacts')
     contact_id = models.CharField()
-    name = models.CharField()
-    number = models.CharField()
+    username = models.CharField()
+    phone_number = models.CharField()
+    is_saved = models.BooleanField(default=False)
+    saved_name = models.CharField(null=True, default=None)
+    profile_pic = models.CharField(null=True, default=None)
+    organisation_role = models.CharField(max_length=10, null=True, default=Role.USER)
 
     def __str__(self):
-        return f'{self.contact_id} - {self.name}'
+        return f'{self.contact_id} - {self.username}'
     
     class Meta:
         verbose_name_plural = "Whatsapp Contacts"
