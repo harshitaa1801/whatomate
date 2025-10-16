@@ -55,7 +55,7 @@ def get_group_msg_sql(group_id, session_id, user_id, cursor=None, direction="pre
             whatsapp_message AS waw
         LEFT JOIN
             whatsapp_message AS wp
-            ON waw.quoted_msg_id = wp.msg_id
+            ON waw.quoted_msg_id = wp.msg_id AND waw.session_id = wp.session_id
         WHERE
             {where_clause}
         ORDER BY

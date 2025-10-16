@@ -119,13 +119,13 @@ class MessageParser:
             try:
                 del parsed_data['group_name']
 
-                # Check if message already exists
+                # Check if message already exists (using session and msg_id combination)
                 msg_id = parsed_data.get('msg_id')
-                existing_message = Message.objects.filter(msg_id=msg_id).first()
+                existing_message = Message.objects.filter(session=session, msg_id=msg_id).first()
 
                 if existing_message:
                     if existing_message.status == Message.Status.SYNCED:
-                        print(f"Message with msg_id {msg_id} already exists with SYNCED status, skipping.")
+                        print(f"Message with session {session.session_id} and msg_id {msg_id} already exists with SYNCED status, skipping.")
                         return
                     elif existing_message.status in [Message.Status.PENDING, Message.Status.SENT]:
                         # Update PENDING message to SYNCED
@@ -150,15 +150,20 @@ class MessageParser:
     def save_parsed_message_create_with_dup_check(cls, parsed_data, dry_run=False):
         if parsed_data.get('msg_id') is not None:
             msg_id = parsed_data['msg_id']
-            # Try to create a new record, but if it already exists, handle the case
+            session = parsed_data.get('session')
+            # Try to create a new record, but if it already exists, handle the case (using session and msg_id)
             if not dry_run:
-                message, created = Message.objects.get_or_create(msg_id=msg_id, defaults=parsed_data)
+                message, created = Message.objects.get_or_create(
+                    session=session, 
+                    msg_id=msg_id, 
+                    defaults=parsed_data
+                )
                 if created:
-                    print(f"Message with msg_id {msg_id} inserted successfully.")
+                    print(f"Message with session {session.session_id if session else 'None'} and msg_id {msg_id} inserted successfully.")
                 else:
-                    print(f"Message with msg_id {msg_id} already exists in the database.")
+                    print(f"Message with session {session.session_id if session else 'None'} and msg_id {msg_id} already exists in the database.")
             else:
-                print(f"Message with msg_id {msg_id} will be inserted.")
+                print(f"Message with session {session.session_id if session else 'None'} and msg_id {msg_id} will be inserted.")
 
     @classmethod
     def bulk_create_conversations_from_chats(cls, session, chats_data):
@@ -254,9 +259,15 @@ class MessageParser:
             return
 
         try:
-            # Get existing message IDs and their statuses
+            # Get the session from the first message (all messages in a batch should have the same session)
+            batch_session = parsed_messages_list[0].get('session') if parsed_messages_list else None
+            
+            # Get existing message IDs and their statuses for this session
             msg_ids = [msg.get('msg_id') for msg in parsed_messages_list if msg.get('msg_id')]
-            existing_messages = Message.objects.filter(msg_id__in=msg_ids).values('msg_id', 'status')
+            existing_messages = Message.objects.filter(
+                session=batch_session, 
+                msg_id__in=msg_ids
+            ).values('msg_id', 'status')
             existing_msg_map = {msg['msg_id']: msg['status'] for msg in existing_messages}
 
             # Prepare messages to create and update
@@ -291,9 +302,12 @@ class MessageParser:
                     parsed_data['status'] = Message.Status.SYNCED
                     messages_to_create.append(Message(**parsed_data))
 
-            # Update PENDING messages to SYNCED
+            # Update PENDING messages to SYNCED (filter by session and msg_id)
             if messages_to_update:
-                updated_count = Message.objects.filter(msg_id__in=messages_to_update).update(status=Message.Status.SYNCED)
+                updated_count = Message.objects.filter(
+                    session=batch_session,
+                    msg_id__in=messages_to_update
+                ).update(status=Message.Status.SYNCED)
                 print(f"Updated {updated_count} messages from PENDING to SYNCED")
 
             # Bulk create in batches for fault tolerance
@@ -312,6 +326,7 @@ class MessageParser:
                         for msg in batch:
                             try:
                                 Message.objects.get_or_create(
+                                    session=msg.session,
                                     msg_id=msg.msg_id,
                                     defaults={field.name: getattr(msg, field.name)
                                              for field in msg._meta.fields if field.name != 'id'}
